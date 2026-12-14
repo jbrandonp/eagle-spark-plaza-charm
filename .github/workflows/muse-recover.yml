@@ -1,0 +1,93 @@
+name: Recover qualified Muse delivery
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/muse-recovery.json','.github/workflows/muse-recover.yml']
+permissions:
+  actions: read
+  contents: write
+concurrency:
+  group: muse-recovery
+  cancel-in-progress: false
+jobs:
+  recover:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Verify provenance and all required acceptance jobs
+        id: evidence
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          run="$(jq -er '.runId|tostring' .github/muse-recovery.json)"
+          source="$(jq -er '.source' .github/muse-recovery.json)"
+          [[ "$run" =~ ^[0-9]+$ ]]
+          [[ "$source" =~ ^[0-9a-f]{40}$ ]]
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run" > /tmp/muse-run.json
+          jq -e --arg sha "$source" '.head_sha==$sha and .head_branch=="main" and .name=="Muse Space portability" and .status=="completed"' /tmp/muse-run.json
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run/jobs?per_page=100" > /tmp/muse-jobs.json
+          for job in 'canvas-build' 'canvas-double-check (chromium)' 'canvas-double-check (webkit)' 'godot-web' 'space-package'; do
+            jq -e --arg name "$job" '[.jobs[]|select(.name==$name and .conclusion=="success")]|length==1' /tmp/muse-jobs.json
+          done
+          git fetch origin main
+          git merge-base --is-ancestor "$source" FETCH_HEAD
+          echo "run=$run" >> "$GITHUB_OUTPUT"
+          echo "source=$source" >> "$GITHUB_OUTPUT"
+      - uses: actions/download-artifact@v4
+        with:
+          name: muse-canvas-single-file
+          path: ${{ runner.temp }}/muse-ready
+          run-id: ${{ steps.evidence.outputs.run }}
+          github-token: ${{ github.token }}
+      - uses: actions/download-artifact@v4
+        with:
+          name: muse-godot-full-campaign
+          path: ${{ runner.temp }}/muse-ready/full
+          run-id: ${{ steps.evidence.outputs.run }}
+          github-token: ${{ github.token }}
+      - uses: actions/download-artifact@v4
+        with:
+          name: muse-space-import
+          path: ${{ runner.temp }}/muse-ready/space
+          run-id: ${{ steps.evidence.outputs.run }}
+          github-token: ${{ github.token }}
+      - name: Verify all files and publish without replacing newer source
+        env:
+          SOURCE_SHA: ${{ steps.evidence.outputs.source }}
+        run: |
+          set -euo pipefail
+          dir="$RUNNER_TEMP/muse-ready"
+          git show "$SOURCE_SHA:MUSE_IMPORT.md" > "$dir/README.md"
+          printf '%s\n' "$SOURCE_SHA" > "$dir/BUILD-COMMIT.txt"
+          printf '\nRecovered from independently qualified GitHub Actions artifacts.\n' >> "$dir/README.md"
+          test -s "$dir/full/index.wasm"
+          for part in "$dir" "$dir/full" "$dir/space"; do (cd "$part" && sha256sum -c SHA256SUMS.txt); done
+          if find "$dir" -type f -size +95M | grep -q .; then exit 1; fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          for attempt in 1 2 3; do
+            git fetch origin main
+            git merge-base --is-ancestor "$SOURCE_SHA" FETCH_HEAD
+            git switch -C main FETCH_HEAD
+            if test -f muse-ready/BUILD-COMMIT.txt; then
+              published="$(tr -d '[:space:]' < muse-ready/BUILD-COMMIT.txt)"
+              [[ "$published" =~ ^[0-9a-f]{40}$ ]]
+              if git merge-base --is-ancestor "$SOURCE_SHA" "$published"; then
+                echo "Equal or newer verified delivery already published."
+                exit 0
+              fi
+              git merge-base --is-ancestor "$published" "$SOURCE_SHA"
+            fi
+            rm -rf muse-ready
+            mkdir muse-ready
+            cp -a "$dir/." muse-ready/
+            git add -A muse-ready
+            git diff --cached --quiet && exit 0
+            git commit -m "Recover verified Muse delivery from $SOURCE_SHA"
+            if git push origin HEAD:refs/heads/main; then exit 0; fi
+          done
+          exit 1
