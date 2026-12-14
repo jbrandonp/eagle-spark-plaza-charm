@@ -51,6 +51,7 @@ import {
   toSave,
   unequip,
   usePotion,
+  worldToScreen,
   type Equip,
   type SaveBlob,
   type World,
@@ -62,6 +63,7 @@ declare global {
     __controlsTest?: {
       getYaw: () => number
       getSpeed: () => number
+      inspect: () => {position:number[];floor:number;overlay:string;gate:number[];stamina:number;dodge:number}
       setKeys: (codes: string[]) => void
     }
   }
@@ -70,8 +72,10 @@ declare global {
 const SAVE_KEY = "sota-save-v1"
 const BACKUP_KEY = "sota-save-v1-backup"
 const memorySaves = new Map<string,string>()
-function getStored(key:string){try{return localStorage.getItem(key)??memorySaves.get(key)??null}catch{return memorySaves.get(key)??null}}
-function setStored(key:string,value:string){memorySaves.set(key,value);try{localStorage.setItem(key,value);return true}catch{return false}}
+const volatileKeys=new Set<string>()
+function getStored(key:string){if(volatileKeys.has(key))return memorySaves.get(key)??null;try{return localStorage.getItem(key)??memorySaves.get(key)??null}catch{return memorySaves.get(key)??null}}
+function setStored(key:string,value:string){memorySaves.set(key,value);try{localStorage.setItem(key,value);volatileKeys.delete(key);return true}catch{volatileKeys.add(key);return false}}
+function saveNotice(){return volatileKeys.has(SAVE_KEY)?"Sauvegarde de session seulement. Exporte ta partie.":"Sauvegarde écrite."}
 function loadSettings(w: World) {try {Object.assign(w,parseSettings(localStorage.getItem(SETTINGS_KEY)))}catch{}}
 function storeSettings(w: World) {try {localStorage.setItem(SETTINGS_KEY,JSON.stringify({thick:w.thick,useHitstop:w.useHitstop,reduceMotion:w.reduceMotion,sfx:w.sfx,music:w.music,volume:w.volume}))}catch{}}
 
@@ -182,7 +186,7 @@ export function AbyssGame() {
           e.preventDefault()
           if (e.repeat) return
           if (e.code === "F5") {
-            if (writeSave(world)) world.log = "Sauvegarde écrite."
+            if (writeSave(world)) world.log = saveNotice()
           } else {
             const saved = readSave()
             if (saved) {
@@ -222,6 +226,7 @@ export function AbyssGame() {
     window.__controlsTest = {
       getYaw: () => world.player.facing,
       getSpeed: () => world.player.speed,
+      inspect:()=>{const gate=worldToScreen(world,world.townGate.x,world.townGate.z);return {position:[world.player.x,world.player.z],floor:world.floorIndex,overlay:world.overlay,gate:[gate.x,gate.y],stamina:world.player.stamina,dodge:world.player.dodgeT}},
       setKeys: (codes: string[]) => {
         world.qa = new Set(codes)
       },
@@ -397,7 +402,7 @@ export function AbyssGame() {
             </div>
           )}
 
-          <div className="sota-touch-actions absolute right-3 bottom-16 flex flex-col gap-2 md:hidden">
+          <div className="sota-touch-actions absolute right-3 bottom-16 flex flex-col gap-2 md:hidden" aria-label="Commandes tactiles">
             <Touch on={() => act(world, () => castSkill(world, "basic"))}>Frappe</Touch>
             <Touch on={() => act(world, () => requestSkill(world, "primary"))}>Sort</Touch>
             <Touch on={() => act(world, () => requestSkill(world, "secondary"))}>Geste</Touch>
@@ -453,7 +458,7 @@ export function AbyssGame() {
                     world={world}
                     onClose={() => close(world, bump)}
                     onSave={() => {
-                      if (writeSave(world)) world.log = "Sauvegarde écrite."
+                      if (writeSave(world)) world.log = saveNotice()
                       bump((n) => n + 1)
                     }}
                     onAbandon={() => {

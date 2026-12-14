@@ -1,0 +1,154 @@
+name: Muse Space portability
+on:
+  workflow_dispatch:
+  push:
+    branches: [engineering/stabilization]
+    paths: ['muse/**','src/game/**','src/components/abyss-game.tsx','src/styles.css','godot/**','scripts/*muse*','.github/workflows/muse-space.yml','MUSE_IMPORT.md']
+permissions:
+  contents: read
+concurrency:
+  group: muse-space-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  canvas-build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci
+      - run: npm run test:game
+      - run: node scripts/build-muse.mjs
+      - run: cd dist-muse && sha256sum -c SHA256SUMS.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: muse-canvas-single-file
+          path: dist-muse/
+  canvas-double-check:
+    needs: canvas-build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        engine: [chromium, webkit]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci
+      - uses: actions/download-artifact@v4
+        with:
+          name: muse-canvas-single-file
+          path: dist-muse
+      - run: cd dist-muse && sha256sum -c SHA256SUMS.txt
+      - run: npx playwright install --with-deps ${{ matrix.engine }}
+      - name: Independent browser acceptance pass
+        env:
+          MUSE_QA_ENGINE: ${{ matrix.engine }}
+        run: |
+          set -e
+          python3 -m http.server 8080 --bind 127.0.0.1 --directory dist-muse > /tmp/muse-server.log 2>&1 &
+          trap 'kill $! 2>/dev/null || true' EXIT
+          for i in $(seq 1 30); do curl -fsS http://127.0.0.1:8080/ -o /dev/null && break; sleep 1; done
+          node scripts/qa-muse.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: muse-qa-${{ matrix.engine }}
+          path: qa-artifacts/
+  godot-web:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci
+      - name: Install pinned Godot and templates
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          base=https://github.com/godotengine/godot/releases/download/4.4.1-stable
+          archive=Godot_v4.4.1-stable_linux.x86_64.zip
+          templates=Godot_v4.4.1-stable_export_templates.tpz
+          curl -fsSL --retry 3 "$base/SHA512-SUMS.txt" -o SHA512-SUMS.txt
+          for asset in "$archive" "$templates"; do
+            curl -fsSL --retry 3 "$base/$asset" -o "$asset"
+            grep -F "$asset" SHA512-SUMS.txt | sha512sum -c -
+          done
+          unzip -q "$archive"
+          chmod +x Godot_v4.4.1-stable_linux.x86_64
+          mkdir -p "$RUNNER_TEMP/godot-bin" "$HOME/.local/share/godot/export_templates/4.4.1.stable"
+          mv Godot_v4.4.1-stable_linux.x86_64 "$RUNNER_TEMP/godot-bin/godot"
+          unzip -q "$templates"
+          cp -a templates/. "$HOME/.local/share/godot/export_templates/4.4.1.stable/"
+          echo "$RUNNER_TEMP/godot-bin" >> "$GITHUB_PATH"
+      - name: Export full campaign using Compatibility and no threads
+        run: |
+          set -euo pipefail
+          mkdir -p dist-muse-native
+          sed -i 's/"Forward Plus"/"GL Compatibility"/;s/renderer\/rendering_method="forward_plus"/renderer\/rendering_method="gl_compatibility"/' godot/project.godot
+          godot --headless --path godot --editor --import --quit 2>&1 | tee /tmp/godot-web-import.log
+          if grep -F 'SCRIPT ERROR' /tmp/godot-web-import.log; then exit 1; fi
+          godot --headless --path godot --script res://tests/run.gd
+          godot --headless --path godot --script res://tests/parity.gd
+          godot --headless --path godot --export-release "Web Muse" ../dist-muse-native/index.html
+          test -s dist-muse-native/index.html
+          test -s dist-muse-native/index.wasm
+          test -s dist-muse-native/index.pck
+          cp docs/distribution/GODOT-LICENSE.txt docs/distribution/GODOT-COPYRIGHT.txt dist-muse-native/
+          (cd dist-muse-native && sha256sum index.* > SHA256SUMS.txt)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: muse-godot-full-campaign
+          path: dist-muse-native/
+      - run: npx playwright install --with-deps chromium
+      - name: Two independent native browser runs
+        run: |
+          set -e
+          python3 -m http.server 8081 --bind 127.0.0.1 --directory dist-muse-native >/tmp/muse-native-server.log 2>&1 &
+          trap 'kill $! 2>/dev/null || true' EXIT
+          for i in $(seq 1 30); do curl -fsS http://127.0.0.1:8081/ -o /dev/null && break; sleep 1; done
+          for pass in 1 2; do QA_ARTIFACTS=qa-artifacts/native-pass-$pass node scripts/qa-muse-native.mjs; done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: muse-native-qa
+          path: qa-artifacts/
+  publish-canvas-handoff:
+    needs: [canvas-double-check]
+    if: github.ref == 'refs/heads/engineering/stabilization'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: muse-canvas-single-file
+          path: ${{ runner.temp }}/muse-ready
+      - name: Publish verified import file to dedicated handoff branch
+        run: |
+          set -euo pipefail
+          cp MUSE_IMPORT.md "$RUNNER_TEMP/muse-ready/README.md"
+          printf '%s\n' "$GITHUB_SHA" > "$RUNNER_TEMP/muse-ready/BUILD-COMMIT.txt"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if git ls-remote --exit-code --heads origin distribution/muse-space >/dev/null 2>&1; then
+            git fetch origin distribution/muse-space
+            git switch -C distribution/muse-space FETCH_HEAD
+          else
+            git switch --orphan distribution/muse-space
+          fi
+          cp "$RUNNER_TEMP/muse-ready/"* .
+          git add index.html SHA256SUMS.txt README.md BUILD-COMMIT.txt
+          git diff --cached --quiet || git commit -m "Verified Muse Canvas handoff from $GITHUB_SHA"
+          git push origin HEAD:refs/heads/distribution/muse-space

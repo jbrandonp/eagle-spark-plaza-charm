@@ -86,6 +86,7 @@ export function encodeSave(run: SaveBlob): string {
   return JSON.stringify({ version: 1, saved_at_unix: Math.floor(Date.now()/1000), checksum: checksum(clean), run: clean })
 }
 export function decodeSave(raw: string): SaveBlob | null {
+  if(raw.length>4_000_000)return null
   try {
     const data: unknown = JSON.parse(raw)
     if (!record(data)) return null
