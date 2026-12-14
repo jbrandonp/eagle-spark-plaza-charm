@@ -27,3 +27,10 @@ for(const floor of floors){if(!campaign.enemies[floor.guardian]||floor.foes.some
 if(story.chapters.length!==floors.length||story.chapters.some((c,i)=>c.floor!==i+1))fail("Narrative chapter order")
 if(new Set(lore.map(l=>l.id)).size!==lore.length||lore.some(l=>l.floor<1||l.floor>floors.length))fail("Lore")
 console.log(JSON.stringify({skills:skills.length,bases:bases.length,affixes:affixes.length,uniques:uniques.length,floors:floors.length,lore:lore.length,chapters:story.chapters.length}))
+
+const expansion=JSON.parse(read("godot/data/expansion.json")),craft=JSON.parse(read("godot/data/crafting.json"))
+const enemies={...campaign.enemies,...expansion.enemies}
+for(const floor of expansion.floors){if(!enemies[floor.guardian]||floor.foes.some(id=>!enemies[id]))fail("Expansion enemy "+floor.id)}
+if(expansion.chapters.length!==expansion.floors.length||expansion.chapters.some((c,i)=>c.floor!==i+5))fail("Expansion chapter order")
+if(new Set([...lore,...expansion.lore].map(l=>l.id)).size!==lore.length+expansion.lore.length)fail("Duplicate expansion lore")
+for(const s of craft.specializations){if(!skills.some(k=>k.classId===s.classId&&k.tree===s.tree)||s.price<0||s.unlock<1)fail("Specialization "+s.id)}

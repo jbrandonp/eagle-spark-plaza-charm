@@ -85,6 +85,11 @@ jobs:
         run: godot --headless --path godot --script res://tools/balance_report.gd
       - name: Native action-only playtest matrix
         run: godot --headless --path godot --script res://tests/playthrough.gd -- --full
+      - name: Native alternate build matrix
+        run: godot --headless --path godot --script res://tests/playthrough.gd -- --builds
+      - name: Native eight-floor expansion matrix
+        run: godot --headless --path godot --script res://tests/playthrough.gd -- --expansion
+      - run: godot --headless --path godot res://tools/content_editor.tscn --quit-after 3
       - name: Software-rendered native scene smoke
         run: |
           sudo apt-get update -qq
@@ -97,5 +102,7 @@ jobs:
           path: |
             qa-artifacts/godot-playtests.json
             qa-artifacts/godot-balance.json
+            qa-artifacts/godot-builds.json
+            qa-artifacts/godot-expansion.json
             qa-artifacts/native-screens/
           if-no-files-found: warn

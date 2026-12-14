@@ -1,0 +1,3 @@
+# Content workbench
+
+Open `godot/tools/content_editor.tscn` in the Godot editor and run the scene (F6). Select a domain, select a row, edit the JSON form, apply it, then validate/save. Native campaign, expansion, floor, enemy, lore, quest and specialization files can be saved directly with local backups. Shared skills/items/affixes/uniques write a draft only; `node scripts/apply-catalog-draft.mjs` applies existing IDs and validates the regenerated catalog. Review the diff and run all checks. Adding/removing shared identifiers requires deliberate source changes. This is a working internal row editor, not a fully bespoke visual graph editor. Export excludes tools.

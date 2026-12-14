@@ -41,7 +41,7 @@ func can_cast(sim:RefCounted,primary:bool,aim:Vector2)->bool:
 	var reach:float=float(s["radius"]) if s["delivery"]=="nova" else maxf(float(s["range"]),float(s["speed"])*float(s["lifetime"])) if s["delivery"]=="projectile" else float(s["range"])
 	return distance<reach and sim.clear_line(sim.pos,aim)
 
-func attempt(selected:String,seed_value:int,vow:bool)->Dictionary:
+func attempt(selected:String,seed_value:int,vow:bool,extended:bool=false,build_index:int=-1)->Dictionary:
 	var sim:=Expedition.new(data("campaign"),data("balance"),data("design_v3"),data("classes"),data("floors"),selected,seed_value)
 	var dt:float=1.0/30.0
 	var previous_floor:int=0
@@ -50,9 +50,16 @@ func attempt(selected:String,seed_value:int,vow:bool)->Dictionary:
 	var begin:int=Time.get_ticks_usec()
 	var completed:int=0
 	var target:Dictionary={}
-	for i in range(27000):
+	var desired:Array=[]
+	if build_index>=0:
+		var trees:Array={"ashen":["Entaille","Rempart","Cri"],"lector":["Sceau","Ruine","Maléfice"],"nightwire":["Lame","Trait","Alchimie"]}[selected]
+		for skill in sim.catalog["skills"]:
+			if skill["classId"]==selected and skill["tree"]==trees[build_index]:desired.append(skill["id"])
+	for i in range(60000 if extended else 27000):
 		steps+=1
-		if sim.outcome=="win":break
+		if sim.outcome=="win":
+			if extended and sim.continue_campaign():previous_floor=0;target={}
+			else:break
 		if sim.outcome=="dead":
 			if sim.deaths>=5:break
 			sim.interact();previous_floor=0
@@ -63,6 +70,18 @@ func attempt(selected:String,seed_value:int,vow:bool)->Dictionary:
 		if i%30==0:
 			while sim.skill_points>0:
 				var prior:int=sim.skill_points
+				if not desired.is_empty():
+					for id in desired:
+						if int(sim.ranks.get(id,0))==0 and sim.learn(id):break
+					if sim.skill_points==prior:
+						for id in desired:
+							if sim.learn(id):break
+					for id in desired:
+						var skill:=Expedition.Catalog.by_id(sim.catalog["skills"],id)
+						if int(sim.ranks.get(id,0))>0 and skill["passive"]=="" and skill["delivery"]!="self" and (skill["tags"].is_empty() or skill["tags"].any(func(tag:String)->bool:return sim.gear["tags"].has(tag))):
+							if sim.selected_skills[1]!=id:sim.assign_skill(id,0)
+							break
+					if sim.skill_points<prior:continue
 				sim.upgrade(selected=="ashen" or selected=="nightwire")
 				if sim.skill_points==prior:sim.upgrade(selected=="lector")
 				if sim.skill_points==prior:break
@@ -90,24 +109,27 @@ func attempt(selected:String,seed_value:int,vow:bool)->Dictionary:
 		if avoid.length()>0.1 and not target.is_empty() and float(target.get("hp",0))>0:sim.set_click(target["pos"])
 		if not is_finite(sim.hp) or not sim.valid_position(sim.pos):return {"error":"invalid simulation state","class":selected,"seed":seed_value,"vow":vow}
 	samples.sort()
-	return {"class":selected,"seed":seed_value,"vow":vow,"outcome":sim.outcome,"floors_cleared":completed,"level":sim.level,"seconds":snappedf(sim.seconds,0.1),"deaths":sim.deaths,"kills":sim.kills,"potions":sim.run_potions,"dodges":sim.run_dodges,"damage":snappedf(sim.run_damage,0.1),"steps":steps,"cpu_seconds":float(Time.get_ticks_usec()-begin)/1000000.0,"p95_tick_ms":samples[floori((samples.size()-1)*0.95)] if not samples.is_empty() else 0.0}
+	return {"class":selected,"build":build_index,"extended":extended,"seed":seed_value,"vow":vow,"outcome":sim.outcome,"floors_cleared":completed,"level":sim.level,"seconds":snappedf(sim.seconds,0.1),"deaths":sim.deaths,"kills":sim.kills,"potions":sim.run_potions,"dodges":sim.run_dodges,"damage":snappedf(sim.run_damage,0.1),"steps":steps,"cpu_seconds":float(Time.get_ticks_usec()-begin)/1000000.0,"p95_tick_ms":samples[floori((samples.size()-1)*0.95)] if not samples.is_empty() else 0.0}
 
 func run_matrix()->void:
 	var full:bool=OS.get_cmdline_user_args().has("--full")
+	var extended:bool=OS.get_cmdline_user_args().has("--expansion")
+	var builds:bool=OS.get_cmdline_user_args().has("--builds")
 	var seeds:Array=[7,12,22,42,99] if full else [12]
 	var rows:Array=[]
 	var failed:bool=false
 	for selected in ["ashen","lector","nightwire"]:
 		for seed_value in seeds:
-			for vow in [false,true]:
-				var row:=attempt(selected,seed_value,vow)
-				rows.append(row)
-				failed=failed or row.has("error")
-				print("PLAYTEST ",JSON.stringify(row))
+			for vow in ([false] if builds else [false,true]):
+				for build in ([0,1,2] if builds else [-1]):
+					var row:=attempt(selected,seed_value,vow,extended,build)
+					rows.append(row)
+					failed=failed or row.has("error")
+					print("PLAYTEST ",JSON.stringify(row))
 	var summary:Dictionary={"attempts":rows.size(),"wins":rows.filter(func(row:Dictionary)->bool:return row.get("outcome")=="win").size(),"rows":rows,"note":"Bot actions only; CPU tick duration excludes rendering. Losses are reported, not disguised as wins."}
 	var dir:String=ProjectSettings.globalize_path("res://../qa-artifacts")
 	DirAccess.make_dir_recursive_absolute(dir)
-	var file:=FileAccess.open(dir+"/godot-playtests.json",FileAccess.WRITE)
+	var file:=FileAccess.open(dir+("/godot-expansion.json" if extended else "/godot-builds.json" if builds else "/godot-playtests.json"),FileAccess.WRITE)
 	if file!=null:file.store_string(JSON.stringify(summary,"  "))
 	print("MATRIX ",JSON.stringify({"attempts":summary["attempts"],"wins":summary["wins"]}))
 	quit(1 if failed else 0)

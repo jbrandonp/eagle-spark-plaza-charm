@@ -1,6 +1,10 @@
 name: Native export candidates
 on:
   workflow_dispatch:
+  push:
+    branches: [engineering/stabilization]
+    paths:
+      - '.github/workflows/native-export.yml'
 permissions:
   contents: read
 jobs:
