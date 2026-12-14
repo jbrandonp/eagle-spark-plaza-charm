@@ -1,4 +1,5 @@
 import { TILE } from "./data"
+import { paletteFor, DAMAGE_RGB } from "./art"
 import { ENEMIES, MUTATORS, RARITY_COLOR } from "./data"
 import { derive, itemName, worldToScreen, type Actor, type World } from "./world"
 
@@ -38,6 +39,7 @@ export function renderWorld(ctx: CanvasRenderingContext2D, w: World) {
   const H = w.viewH
   const visible = (x: number,z: number) => w.town || !!w.revealed[Math.floor(z/TILE)*w.mapW+Math.floor(x/TILE)]
   ctx.clearRect(0, 0, W, H)
+  const palette=paletteFor(w.floorIndex)
   const sky = ctx.createLinearGradient(0, 0, 0, H)
   if (w.town) {
     sky.addColorStop(0, "#1a2230")
@@ -46,13 +48,13 @@ export function renderWorld(ctx: CanvasRenderingContext2D, w: World) {
     sky.addColorStop(0, "#100e12")
     sky.addColorStop(1, "#07060a")
   } else {
-    sky.addColorStop(0, "#1a1418")
+    sky.addColorStop(0, palette.sky)
     sky.addColorStop(1, "#0c0a0d")
   }
   ctx.fillStyle = sky
   ctx.fillRect(0, 0, W, H)
 
-  const shake = w.shake > 0 ? Math.sin(w.time * 80) * 2.2 : 0
+  const shake = !w.reduceMotion && w.shake > 0 ? Math.sin(w.time * 80) * 2.2 : 0
   ctx.save()
   ctx.translate(shake, shake * 0.4)
 
@@ -74,8 +76,8 @@ export function renderWorld(ctx: CanvasRenderingContext2D, w: World) {
   for (const cell of list) {
     const pts = corners(w, cell.tx, cell.tz)
     const n = hash(cell.tx * 19 + cell.tz * 7 + w.seed)
-    const floor = w.town ? (n > 0.92 ? "#3a4038" : n > 0.5 ? "#3e3a34" : "#34302c") : n > 0.85 ? "#3a322c" : n > 0.4 ? "#2e2926" : "#26221f"
-    const wall = w.town ? "#1c2430" : "#161311"
+    const floor = palette.floor[n>0.85?2:n>0.4?0:1]
+    const wall = palette.wall
     const south = w.tiles[cell.tz * w.mapW + cell.tx + 1] !== 1 && cell.tx + 1 < w.mapW
     const east = w.tiles[(cell.tz + 1) * w.mapW + cell.tx] !== 1 && cell.tz + 1 < w.mapH
     const drop = 22 * w.zoom
@@ -95,6 +97,14 @@ export function renderWorld(ctx: CanvasRenderingContext2D, w: World) {
     ctx.strokeStyle = "rgba(0,0,0,0.35)"
     ctx.lineWidth = 1
     ctx.stroke()
+    if(cell.t===1) {
+      const p=pts[0]!,q=pts[1]!,v=pts[3]!
+      ctx.save();poly(ctx,pts);ctx.clip();ctx.globalAlpha=0.25
+      ctx.strokeStyle=palette.trim;ctx.lineWidth=0.65
+      for(let j=1;j<=2;j++){const f=j/3;ctx.beginPath();ctx.moveTo(p.x+(q.x-p.x)*f,p.y+(q.y-p.y)*f);ctx.lineTo(v.x+(q.x-p.x)*f,v.y+(q.y-p.y)*f);ctx.stroke()}
+      if(n>0.88){ctx.strokeStyle=palette.accent;ctx.beginPath();ctx.moveTo((p.x+q.x)/2,(p.y+q.y)/2);ctx.lineTo((pts[2]!.x+v.x)/2,(pts[2]!.y+v.y)/2);ctx.stroke()}
+      ctx.restore()
+    }
     if (n > 0.97 && cell.t === 1) {
       ctx.fillStyle = "rgba(143,45,45,0.35)"
       ctx.beginPath()
@@ -105,6 +115,7 @@ export function renderWorld(ctx: CanvasRenderingContext2D, w: World) {
 
   for (const trap of w.traps) {
     const c = worldToScreen(w, (trap.tx + 0.5) * TILE, (trap.tz + 0.5) * TILE)
+    if(!visible((trap.tx+0.5)*TILE,(trap.tz+0.5)*TILE))continue
     const hot = trap.t > 0
     ctx.fillStyle = hot ? "rgba(196,75,60,0.85)" : "rgba(90,40,36,0.7)"
     ctx.beginPath()
@@ -121,7 +132,7 @@ export function renderWorld(ctx: CanvasRenderingContext2D, w: World) {
       const end = worldToScreen(w, pk.x + pk.dirx * pk.length, pk.z + pk.dirz * pk.length)
       ctx.restore()
       ctx.strokeStyle = pk.launchProjectile ? `rgba(224,122,61,${0.35 + u * 0.5})` : `rgba(205,95,84,${0.35 + u * 0.5})`
-      ctx.lineWidth = Math.max(3,pk.width*14)*w.zoom
+      ctx.lineWidth = Math.max(3,pk.width*14)*w.zoom + (w.thick?3:0)
       if (pk.launchProjectile) ctx.setLineDash([6,5])
       ctx.beginPath()
       ctx.moveTo(worldToScreen(w, pk.x, pk.z).x, worldToScreen(w, pk.x, pk.z).y)
@@ -130,25 +141,28 @@ export function renderWorld(ctx: CanvasRenderingContext2D, w: World) {
       ctx.setLineDash([])
       continue
     }
-    ctx.fillStyle = `rgba(196,75,60,${0.18 + u * 0.28})`
+    ctx.fillStyle = `rgba(${DAMAGE_RGB[pk.type]},${0.18 + u * 0.28})`
     ctx.beginPath()
     ctx.ellipse(0, 0, e.rx, e.ry, 0, 0, Math.PI * 2)
     ctx.fill()
     ctx.strokeStyle = `rgba(239,230,214,${0.25 + u * 0.45})`
     ctx.lineWidth = w.thick ? 3 : 1.5
     ctx.stroke()
+    // Countdown ring conveys timing independently of color.
+    ctx.beginPath();ctx.ellipse(0,0,e.rx,e.ry,0,-Math.PI/2,-Math.PI/2+2*Math.PI*u);ctx.strokeStyle="#fff4dd";ctx.lineWidth=w.thick?4:2;ctx.stroke()
     ctx.restore()
   }
 
   for (const z of w.zones) {
     const e = ellipse(w, z.x, z.z, z.r)
-    ctx.fillStyle = z.type === "cold" ? "rgba(143,183,214,0.22)" : z.type === "poison" ? "rgba(107,143,62,0.25)" : "rgba(224,122,61,0.22)"
+    ctx.fillStyle = `rgba(${DAMAGE_RGB[z.type]},0.22)`
     ctx.beginPath()
     ctx.ellipse(e.x, e.y, e.rx, e.ry, 0, 0, Math.PI * 2)
     ctx.fill()
   }
 
   const drawables: { y: number; draw: () => void }[] = []
+  for(const l of w.loreNodes){if(w.loreSeen.includes(l.id)||!visible(l.x,l.z))continue;const p=worldToScreen(w,l.x,l.z);drawables.push({y:p.y,draw:()=>mark(ctx,p.x,p.y,"Inscription","#bcb9c9")})}
   for (const c of w.chests) {
     if (!visible(c.x,c.z)) continue
     const p = worldToScreen(w, c.x, c.z)
@@ -184,7 +198,9 @@ export function renderWorld(ctx: CanvasRenderingContext2D, w: World) {
     drawables.push({
       y: p.y,
       draw: () => {
-        ctx.fillStyle = d.gold ? "#d4a017" : d.item ? RARITY_COLOR[d.item.rarity]! : "#efe6d6"
+        const color=d.item?RARITY_COLOR[d.item.rarity]!:"#d4a017"
+        if(d.item && ["rare","epic","legendary"].includes(d.item.rarity)) {const glow=ctx.createLinearGradient(p.x,p.y-48,p.x,p.y);glow.addColorStop(0,"transparent");glow.addColorStop(1,color+"99");ctx.fillStyle=glow;ctx.fillRect(p.x-2,p.y-48,4,42)}
+        ctx.fillStyle = color
         ctx.beginPath()
         ctx.arc(p.x, p.y - 6, d.gold ? 4 : 5, 0, Math.PI * 2)
         ctx.fill()
@@ -203,7 +219,7 @@ export function renderWorld(ctx: CanvasRenderingContext2D, w: World) {
       drawables.push({
         y: p.y,
         draw: () => {
-          drawFigure(ctx, p.x, p.y, color, 1, 0, label === "Sexton" ? "sexton" : "prop", w.time)
+          drawFigure(ctx, p.x, p.y, color, 0, w.zoom, label === "Sexton" ? "sexton" : label === "Puits" ? "well" : label === "Trappe" ? "gate" : "prop", w.time)
           ctx.fillStyle = "#efe6d6"
           ctx.font = "12px Outfit, sans-serif"
           ctx.textAlign = "center"
@@ -216,7 +232,7 @@ export function renderWorld(ctx: CanvasRenderingContext2D, w: World) {
     const g = worldToScreen(w, w.gate.x, w.gate.z)
     drawables.push({
       y: s.y,
-      draw: () => mark(ctx, s.x, s.y, "Plus bas", "#d4a017"),
+      draw: () => mark(ctx, s.x, s.y, w.floorIndex===4?"Fin de la descente":"Plus bas", "#d4a017"),
     })
     drawables.push({
       y: g.y,
@@ -315,11 +331,12 @@ function drawActor(ctx: CanvasRenderingContext2D, w: World, a: Actor, x: number,
   drawFigure(ctx, x, y + bob, a.color, a.hurt > 0 ? 1 : 0, w.zoom, a.enemyId, w.time, a.rank === "boss" ? 1.35 : a.rank === "guardian" ? 1.15 : 1)
   const ratio = a.hp / a.maxHp
   bar(ctx, x, y - (a.rank === "boss" ? 48 : 32), ratio, 1, a.rank === "boss" ? "#ff7a18" : "#8f2d2d")
+  if(a.rank!=="normal"){ctx.strokeStyle=a.rank==="boss"?"#ff7a18":"#d4b674";ctx.lineWidth=1.5;ctx.beginPath();ctx.ellipse(x,y+3,12*w.zoom,5*w.zoom,0,0,Math.PI*2);ctx.stroke()}
   if (a.affix) {
     ctx.fillStyle = "#d4a017"
     ctx.font = "11px Outfit, sans-serif"
     ctx.textAlign = "center"
-    ctx.fillText(a.name.split(" ")[0] ?? "", x, y - 40)
+    ctx.fillText(a.rank==="guardian"?a.name:a.name.split(" ")[0] ?? "", x, y - 40)
   }
 }
 
@@ -389,6 +406,11 @@ function drawFigure(
     ctx.beginPath()
     ctx.arc(0, -30, 5, 0, Math.PI * 2)
     ctx.fill()
+  } else if(kind==="ashen"){ctx.fillRect(-8,-27,16,20);ctx.fillStyle=flash?"#fff":"#82786b";ctx.fillRect(-12,-27,7,9);ctx.fillRect(5,-27,7,9);ctx.fillRect(-5,-36,10,10);ctx.fillStyle="#211b1b";ctx.fillRect(-3,-32,6,2);ctx.fillRect(9,-17,3,15);ctx.fillStyle="#a49b88";ctx.fillRect(8,-21,12,8)
+  } else if(kind==="nightwire"){ctx.beginPath();ctx.moveTo(0,-36);ctx.lineTo(-8,-24);ctx.lineTo(-10,-5);ctx.lineTo(10,-5);ctx.lineTo(8,-24);ctx.closePath();ctx.fill();ctx.fillStyle="#29252a";ctx.fillRect(-4,-29,8,7);ctx.fillStyle="#c7d0cd";ctx.fillRect(-13,-12,8,2);ctx.fillRect(6,-16,8,2)
+  } else if(kind==="bone_thrall"){ctx.fillRect(-3,-27,6,19);ctx.fillRect(-6,-34,12,10);ctx.fillStyle="#322d2b";ctx.fillRect(-4,-31,3,3);ctx.fillRect(1,-31,3,3);ctx.fillRect(-5,-23,10,2);ctx.fillRect(-5,-19,10,2);ctx.fillStyle=color;ctx.fillRect(-7,-12,3,12);ctx.fillRect(4,-12,3,12)
+  } else if(kind==="well"){ctx.fillStyle="#68717a";ctx.beginPath();ctx.ellipse(0,-5,13,7,0,0,Math.PI*2);ctx.fill();ctx.fillStyle="#182c35";ctx.beginPath();ctx.ellipse(0,-5,9,4,0,0,Math.PI*2);ctx.fill()
+  } else if(kind==="gate"){ctx.fillStyle="#5c5144";ctx.fillRect(-13,-14,26,15);ctx.strokeStyle="#b7a283";for(let i=-9;i<=9;i+=6){ctx.beginPath();ctx.moveTo(i,-14);ctx.lineTo(i,1);ctx.stroke()}
   } else if (kind === "prop") {
     ctx.fillRect(-6, -16, 12, 12)
   } else {
@@ -406,7 +428,7 @@ function drawMinimap(ctx: CanvasRenderingContext2D, w: World) {
   if (w.town || w.mapW === 0) return
   const size = Math.min(132, Math.floor(w.viewW * 0.22))
   const ox = w.viewW - size - 12
-  const oy = 12
+  const oy = 56
   ctx.fillStyle = "rgba(14,12,16,0.72)"
   ctx.fillRect(ox - 4, oy - 4, size + 8, size + 8)
   const cw = size / w.mapW
@@ -419,6 +441,7 @@ function drawMinimap(ctx: CanvasRenderingContext2D, w: World) {
       ctx.fillRect(ox + x * cw, oy + z * ch, cw + 0.2, ch + 0.2)
     }
   }
+  for(const [point,color] of [[w.gate,"#9a9086"],[w.stairs,w.objectiveDead?"#d4a017":"#8f2d2d"]] as const){const x=Math.floor(point.x/TILE),z=Math.floor(point.z/TILE);if(w.revealed[z*w.mapW+x]){ctx.fillStyle=color;ctx.fillRect(ox+x*cw-1,oy+z*ch-1,Math.max(3,cw+1),Math.max(3,ch+1))}}
   const pt = { x: Math.floor(w.player.x / TILE), z: Math.floor(w.player.z / TILE) }
   ctx.fillStyle = "#efe6d6"
   ctx.fillRect(ox + pt.x * cw, oy + pt.z * ch, Math.max(2, cw), Math.max(2, ch))

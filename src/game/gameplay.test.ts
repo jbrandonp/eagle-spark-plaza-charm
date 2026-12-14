@@ -96,3 +96,14 @@ test("dodge recovery blocks immediate repeat and buffer expires",()=>{
  for(let i=0;i<12;i++)step(w,1/60)
  assert.equal(w.metrics.dodges,1)
 })
+
+test("lore discovery is optional, unique and survives a save",()=>{
+ const w=createWorld("ashen",7);enterFloor(w,1);w.actors=[]
+ const l=w.loreNodes[0]!
+ w.player.x=l.x;w.player.z=l.z;interact(w)
+ assert.equal(w.overlay,"lore");assert.ok(w.loreSeen.includes(l.id))
+ const restored=applySave(JSON.parse(JSON.stringify(toSave(w))))
+ assert.deepEqual(restored.loreSeen,w.loreSeen)
+ restored.overlay="none";interact(restored)
+ assert.equal(restored.loreSeen.length,1)
+})

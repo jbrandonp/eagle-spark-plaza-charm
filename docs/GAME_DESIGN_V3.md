@@ -347,3 +347,7 @@ human game feel, complete Godot port, final artwork or balance are finished.
 - Guaranteed boss chest prefers the class's signature unique with 65% probability, otherwise uniform. This yields about 76.7% total signature chance and preserves surprise.
 - Final exit warns about uncollected legendary loot; recovery slot preserves the previous valid browser save.
 - Death recap identifies the final threat, and mobile exposes both skills and both potion slots. No claim of manual input validation yet.
+
+## 15. Presentation and narrative pass
+
+Prototype art is procedural: distinct palettes, stone joints, hero silhouettes, stronger rarity indicators, attack countdown rings and discovered exit markers. It is not final asset production. Web audio uses original short synthesized cues and a sparse original ambient motif (opt-in), with persisted volume and toggles. Godot retains the local licensed-file audio gate. Twelve original optional lore fragments are placed in generated rooms, with a persistent journal. The final reward can be deliberately left behind after an explicit warning. Manual art/audio and narrative playtests remain required.

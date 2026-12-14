@@ -21,6 +21,7 @@ import type { ClassId, DamageType, Item, Rarity, SkillDef, StatusInst } from "./
 import { derive, type Derived } from "./stats"
 import { basicReward, floorMutator, maxSkillRank, skillUnlockLevel, FEEL, VOW_RULE, UNIQUE_GUIDANCE } from "./design"
 import { freshMetrics, type RunMetrics } from "./metrics"
+import { LORE, LORE_MAP } from "./narrative"
 export { derive } from "./stats"
 export type { Derived } from "./stats"
 
@@ -171,7 +172,7 @@ export type Player = {
 
 export type World = {
   mode: "title" | "play" | "dead" | "win"
-  overlay: "none" | "inv" | "char" | "map" | "pause" | "level" | "shrine" | "talk" | "stash" | "descent"
+  overlay: "none" | "inv" | "char" | "map" | "pause" | "level" | "shrine" | "talk" | "stash" | "descent" | "lore"
   classId: ClassId
   seed: number
   floorIndex: number
@@ -219,6 +220,9 @@ export type World = {
   bark: string
   questDone: boolean
   loreSeen: string[]
+  loreNodes: {id:string;x:number;z:number}[]
+  currentLore: string | null
+  exitWarning: boolean
   pointerX: number
   pointerY: number
   aimX: number
@@ -429,6 +433,9 @@ export function createWorld(classId: ClassId, seed: number): World {
     bark: BARKS[0]!,
     questDone: false,
     loreSeen: [],
+    loreNodes: [],
+    currentLore: null,
+    exitWarning: false,
     pointerX: 0,
     pointerY: 0,
     aimX: 0,
@@ -480,6 +487,8 @@ function resetTransient(w: World) {
   w.dodgeRecovery = 0
   w.dodgeBuffer = 0
   w.skillBuffer = null
+  w.currentLore = null
+  w.exitWarning = false
   w.edge.clear()
   w.click = null
   w.hitstop = 0
@@ -489,6 +498,7 @@ export function enterTown(w: World) {
   resetTransient(w)
   w.overlay = "none"
   w.town = true
+  w.loreNodes=[]
   w.floorIndex = 0
   w.floorName = "Cimetière de Veyre"
   w.mutator = null
@@ -687,6 +697,8 @@ export function enterFloor(w: World, index: number, savedMutator?: string | null
     const m = MUTATORS.find((x) => x.id === mut)
     say(w, m ? `${w.floorName} — ${m.name}. ${m.line}` : `${w.floorName}. La sortie se verrouillera derrière le gardien.`)
   }
+  const rooms=plan.rooms.filter(r=>r.kind==="start"||r.kind==="combat"||r.kind==="boss")
+  w.loreNodes=LORE.filter(l=>l.floor===index).flatMap((l,i)=>{const room=rooms[i%rooms.length];if(!room)return [];return [{id:l.id,...tileWorld(room.x+1,room.z+1)}]})
   w.entryGold = w.gold
   reveal(w)
   w.dirty = true
@@ -1408,6 +1420,8 @@ export function interact(w: World) {
       return
     }
   }
+  const inscription=w.loreNodes.find(l=>near(l.x,l.z,1.4)&&!w.loreSeen.includes(l.id))
+  if(inscription&&LORE_MAP[inscription.id]){w.loreSeen.push(inscription.id);w.currentLore=inscription.id;w.overlay="lore";return}
   if (w.cracked && w.cracked.hp > 0) {
     const c = tileWorld(w.cracked.tx, w.cracked.tz)
     if (near(c.x, c.z, 1.8)) {
@@ -1422,7 +1436,7 @@ export function interact(w: World) {
   }
   if (w.objectiveDead && near(w.stairs.x, w.stairs.z, 1.6)) {
     if (w.floorIndex >= 4) {
-      if(w.chests.some(c=>c.kind==="boss"&&!c.opened) || w.drops.some(d=>d.item?.rarity==="legendary")) {say(w,"Le legs du Sacristain attend. Ramasse-le avant de remonter.");return}
+      if(!w.exitWarning&&(w.chests.some(c=>c.kind==="boss"&&!c.opened) || w.drops.some(d=>d.item?.rarity==="legendary"))) {w.exitWarning=true;say(w,"Un legs légendaire attend. Appuie de nouveau sur F pour partir sans lui.");return}
       w.cleared[4] = true
       w.mode = "win"
       say(w, "Veyre a encore un ciel. Pour l’instant.")
@@ -1432,6 +1446,7 @@ export function interact(w: World) {
     return
   }
   if (w.objectiveDead && near(w.gate.x, w.gate.z, 1.6)) {
+    if(w.floorIndex===4){if(!w.exitWarning&&(w.chests.some(c=>c.kind==="boss"&&!c.opened)||w.drops.some(d=>d.item?.rarity==="legendary"))){w.exitWarning=true;say(w,"Un legs légendaire attend. Appuie de nouveau sur F pour partir sans lui.");return}w.cleared[4]=true;w.mode="win";return}
     w.cleared[w.floorIndex] = true
     enterTown(w)
   }

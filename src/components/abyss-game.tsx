@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react"
-import { blip, unlockAudio } from "@/game/audio"
+import { audioFrame, blip, resetAudioState, unlockAudio } from "@/game/audio"
 import {
   AFFIX_MAP,
   BASE_MAP,
@@ -18,6 +18,7 @@ import { describeAffix } from "@/game/loot"
 import { CLASS_TRAITS, FLOOR_INTENT, maxSkillRank, skillUnlockLevel } from "@/game/design"
 import { decodeSave, encodeSave } from "@/game/save"
 import { parseSettings, SETTINGS_KEY } from "@/game/settings"
+import { LORE_MAP, FLOOR_INTROS } from "@/game/narrative"
 import { renderWorld } from "@/game/render"
 import {
   abandon,
@@ -139,6 +140,7 @@ export function AbyssGame() {
         if (writeSave(world)) { savedFloor = world.floorIndex; savedLevel = world.player.level }
         saveClock = 0
       }
+      audioFrame(world)
       const rect = canvas.getBoundingClientRect()
       const dpr = Math.min(2, window.devicePixelRatio || 1)
       const w = Math.max(1, Math.floor(rect.width * dpr))
@@ -179,6 +181,7 @@ export function AbyssGame() {
             if (saved) {
               Object.assign(world, applySave(saved))
               loadSettings(world)
+              resetAudioState(world)
               world.log = "Sauvegarde chargée."
             } else world.log = "Sauvegarde illisible ou absente."
           }
@@ -224,9 +227,9 @@ export function AbyssGame() {
 
   function start(classId: ClassId, seed: number, saved?: SaveBlob) {
     unlockAudio()
-    blip(180, 0.12, 0.05, "triangle")
     const world = saved ? applySave(saved) : createWorld(classId, seed)
     loadSettings(world)
+    if(world.sfx)blip(180,0.12,0.05,"triangle")
     worldRef.current = world
     setScreen("play")
   }
@@ -336,6 +339,7 @@ export function AbyssGame() {
               {world.mutator ? MUTATORS.find((m) => m.id === world.mutator)?.name : "Sans mutateur"} · graine {world.seed}
               {world.questDone ? " · cloche brisée" : ""}{world.vow ? " · Serment du fer" : ""}
             </p>
+            <p className="mt-1 text-xs text-gold">{world.town?"F près du Sexton, du coffre ou de la trappe":world.objectiveDead?"Objectif vaincu · sortie ouverte":"Trouve et vaincs le "+(world.floorIndex===4?"Sacristain":"gardien")}</p>
             <p className="mt-1 max-w-md text-sm">{world.log}</p>
           </header>
 
@@ -365,7 +369,7 @@ export function AbyssGame() {
             {world.gold} or · niv. {world.player.level}
           </p>
 
-          {bossAlive(world) && (
+          {world.locked && bossAlive(world) && (
             <div className="pointer-events-none absolute top-16 left-1/2 w-64 -translate-x-1/2">
               <p className="text-center font-display text-lg">Sacristain</p>
               <div className="h-2 bg-surface">
@@ -406,6 +410,7 @@ export function AbyssGame() {
             onPointerUp={() => {
               joy.current = { x: 0, y: 0, id: -1 }
             }}
+            onPointerCancel={()=>{joy.current={x:0,y:0,id:-1}}}
           />
 
           {world.overlay !== "none" && (
@@ -417,13 +422,15 @@ export function AbyssGame() {
                   return next && <div>
                     <p className="text-sm text-gold">Étage {next.index} / 4</p>
                     <h2 className="font-display text-4xl">{FLOORS[next.index - 1]?.name}</h2>
-                    <p className="mt-3">{FLOOR_INTENT[next.index - 1]}</p>
+                    <p className="mt-3 italic text-gold">{FLOOR_INTROS[next.index - 1]}</p>
+                    <p className="mt-2">{FLOOR_INTENT[next.index - 1]}</p>
                     <p className="mt-2 text-gold">{mutator?.name ?? "Sans mutateur"}</p>
                     <p className="text-muted">{mutator?.line ?? "Aucune malédiction supplémentaire."}</p>
                     <div className="mt-4 border border-gold/40 p-3"><p className="text-gold font-display text-xl">Serment du fer (facultatif)</p><p className="text-sm">Subis 20 % de dégâts supplémentaires durant cet étage. Reçois 25 % d’or de plus sur les ennemis et +25 points de découverte magique.</p></div>
                     <div className="mt-4 flex flex-wrap gap-2"><button className="btn btn-blood" onClick={() => { descend(world); bump(n => n + 1) }}>Descendre</button><button className="btn btn-gold" onClick={() => { descend(world,true); bump(n => n + 1) }}>Prêter serment</button><button className="btn" onClick={() => close(world, bump)}>Revenir</button></div>
                   </div>
                 })()}
+                {world.overlay==="lore"&&world.currentLore&&LORE_MAP[world.currentLore]&&<div><p className="text-gold text-sm">Fragment de Veyre · {world.loreSeen.length}/12</p><h2 className="font-display text-4xl">{LORE_MAP[world.currentLore]!.title}</h2><p className="mt-4 text-lg">{LORE_MAP[world.currentLore]!.body}</p><button className="btn mt-4" onClick={()=>close(world,bump)}>Refermer</button></div>}
                 {world.overlay === "pause" && (
                   <Pause
                     world={world}
@@ -617,6 +624,7 @@ function Pause({
         <button className="btn btn-gold" onClick={onTitle}>Titre</button>
       </div>
       <RunSummary world={world} />
+      <details className="mt-4"><summary className="text-gold">Registre des morts · {world.loreSeen.length}/12</summary>{world.loreSeen.map(id=>LORE_MAP[id]).filter(Boolean).map(l=><div key={l!.id} className="mt-2"><p>{l!.title}</p><p className="text-sm text-muted">{l!.body}</p></div>)}</details>
       <label className="mt-4 flex items-center gap-2">
         <input type="checkbox" checked={world.thick} onChange={(e) => { world.thick = e.target.checked;storeSettings(world) }} />
         Télégraphes épais
@@ -626,6 +634,9 @@ function Pause({
         Coup qui arrête le temps
       </label>
       <label className="mt-2 flex items-center gap-2"><input type="checkbox" checked={world.reduceMotion} onChange={e=>{world.reduceMotion=e.target.checked;storeSettings(world)}}/> Réduire les secousses</label>
+      <label className="mt-2 flex items-center gap-2"><input type="checkbox" checked={world.sfx} onChange={e=>{unlockAudio();world.sfx=e.target.checked;storeSettings(world)}}/> Effets sonores</label>
+      <label className="mt-2 flex items-center gap-2"><input type="checkbox" checked={world.music} onChange={e=>{unlockAudio();world.music=e.target.checked;storeSettings(world)}}/> Musique d’ambiance</label>
+      <label className="mt-2 flex items-center gap-2">Volume <input aria-label="Volume général" type="range" min="0" max="1" step="0.05" value={world.volume} onChange={e=>{world.volume=Number(e.target.value);storeSettings(world)}}/></label>
     </div>
   )
 }
