@@ -20,6 +20,7 @@ import { fnv1a32, makeRng, type Rng } from "./rng"
 import type { ClassId, DamageType, Item, Rarity, SkillDef, StatusInst } from "./types"
 import { derive, type Derived } from "./stats"
 import { basicReward, floorMutator, maxSkillRank, skillUnlockLevel } from "./design"
+import { freshMetrics, type RunMetrics } from "./metrics"
 export { derive } from "./stats"
 export type { Derived } from "./stats"
 
@@ -178,6 +179,7 @@ export type World = {
   mutator: string | null
   mutatorPrev: string | null
   vow: boolean
+  metrics: RunMetrics
   cleared: boolean[]
   gold: number
   stashGold: number
@@ -380,6 +382,7 @@ export function createWorld(classId: ClassId, seed: number): World {
     mutator: null,
     mutatorPrev: null,
     vow: false,
+    metrics: freshMetrics(),
     cleared: [false, false, false, false, false],
     gold: 0,
     stashGold: 0,
@@ -785,6 +788,9 @@ function killActor(w: World, a: Actor) {
   a.hp = 0
   mote(w, a.x, a.z, a.color, 10)
   if (a.summoned) return
+  w.metrics.kills++
+  if (a.rank === "guardian") w.metrics.guardians++
+  if (a.rank === "boss") w.metrics.bosses++
   const d = derive(w)
   const xp = Math.floor((6 + 4 * a.mlvl) * rankMult(a.rank))
   gainXp(w, xp)
@@ -909,6 +915,7 @@ function applyDamage(
     }
     raw *= 1 + takenOf(w.player.statuses)
     const taken = mitigate(raw, opts.type, opts.dot ? 0 : d.armor + b.armor, d.res[opts.type] ?? 0)
+    w.metrics.damageTaken += Math.min(Math.max(0,w.player.hp),taken)
     w.player.hp -= taken
     w.player.hurt = 0.12
     floatText(w, w.player.x, w.player.z, `${Math.round(taken)}`, opts.type === "fire" ? "#e07a3d" : "#efe6d6")
@@ -924,6 +931,7 @@ function applyDamage(
     }
     if (w.player.hp <= 0) {
       w.player.hp = 0
+      w.metrics.deaths++
       w.mode = "dead"
       w.overlay = "none"
       say(w, "Le caveau te reprend. L’étage, pas ton sac.")
@@ -936,7 +944,7 @@ function applyDamage(
   if (opts.type === "physical") raw += Math.max(0, (d.str - 10) * 0.25)
   if (opts.type !== "physical") raw += Math.max(0, (d.int - 10) * 0.3)
   if (opts.type === "fire") raw *= 1 + d.firePct
-  raw *= 1 + buffMod(w.player.statuses).dmg
+  raw *= 1 + w.player.statuses.reduce((sum, st) => sum + (st.id === "iron" && opts.type !== "physical" ? 0 : st.dmg), 0)
   if (opts.backstab) raw *= 1.6
   if (opts.skillId === "ashen_execute" && a.hp / a.maxHp < 0.3) raw *= 1.8
   if (opts.skillId === "lector_erase" && actorStatus(a).some((s) => s.id === "mark")) raw += 20
@@ -1084,6 +1092,7 @@ export function castSkill(w: World, slot: "primary" | "secondary" | "basic") {
     }
     const kind = p.potions[i]!
     p.potions[i] = null
+    w.metrics.potions++
     if (kind === "hp") p.hp = Math.min(d.maxHp, p.hp + 90)
     else p.mana = Math.min(d.maxMana, p.mana + 60)
     p.cds[id] = skill.cooldown
@@ -1282,6 +1291,7 @@ function dodge(w: World) {
   p.dodgeX = wish.x / m
   p.dodgeZ = wish.z / m
   p.dodgeT = 0.32
+  if (!w.town) w.metrics.dodges++
   p.iframes = 0.16
   p.stamina -= 25
   p.stamPause = 0.35
@@ -1297,6 +1307,7 @@ export function usePotion(w: World, index: 0 | 1) {
   if (kind === "hp") p.hp = Math.min(d.maxHp, p.hp + 45)
   else p.mana = Math.min(d.maxMana, p.mana + 30)
   p.potions[index] = null
+  w.metrics.potions++
   p.potionCd = 0.45
   floatText(w, p.x, p.z, kind === "hp" ? "+45" : "+30", kind === "hp" ? "#8f2d2d" : "#7eb6c9")
 }
@@ -1390,6 +1401,7 @@ export function interact(w: World) {
 function takeDrop(w: World, drop: Drop) {
   if (drop.gold) {
     w.gold += drop.gold
+    w.metrics.goldCollected += drop.gold
     floatText(w, drop.x, drop.z, `+${drop.gold} or`, "#d4a017")
     drop.gold = 0
     if (!drop.item) {
@@ -1606,6 +1618,7 @@ export function restartFloor(w: World) {
 
 export function abandon(w: World) {
   if (w.town) return
+  w.metrics.retreats++
   w.gold = Math.floor(w.gold * 0.9)
   enterTown(w)
   say(w, "Tu remontes trop tôt. Le Sexton compte tes pièces.")
@@ -1932,6 +1945,7 @@ export function step(w: World, dt: number) {
     w.click = null
     return
   }
+  if (!w.town) w.metrics.activeSeconds += dt
   const p = w.player
   const d = derive(w)
   const b = buffMod(p.statuses)
@@ -2245,6 +2259,7 @@ export function step(w: World, dt: number) {
   for (const dr of [...w.drops]) {
     if (dr.gold && Math.hypot(dr.x - p.x, dr.z - p.z) < 0.85) {
       w.gold += dr.gold
+      w.metrics.goldCollected += dr.gold
       floatText(w, p.x, p.z, `+${dr.gold} or`, "#d4a017")
       dr.gold = 0
       if (!dr.item) w.drops = w.drops.filter(d => d !== dr)
@@ -2311,6 +2326,7 @@ export type SaveBlob = {
   questDone: boolean
   mutatorPrev: string | null
   vow?: boolean
+  metrics?: RunMetrics
   rngState?: number
   dropN?: number
   stashGold?: number
@@ -2336,6 +2352,7 @@ export function toSave(w: World): SaveBlob {
     questDone: w.questDone,
     mutatorPrev: w.mutatorPrev,
     vow: w.vow,
+    metrics: {...w.metrics},
     rngState: w.rng.state(),
     dropN: w.dropN,
     stashGold: w.stashGold,
@@ -2376,6 +2393,7 @@ export function applySave(data: SaveBlob): World {
   if (data.rngState !== undefined) w.rng = makeRng(data.rngState, true)
   w.dropN = data.dropN ?? 0
   w.stashGold = data.stashGold ?? 0
+  w.metrics = data.metrics ? {...data.metrics} : freshMetrics()
   reserveItemIds([...w.player.inv, ...w.player.stash, ...Object.values(w.player.equip), ...w.drops.map(d => d.item)])
   return w
 }

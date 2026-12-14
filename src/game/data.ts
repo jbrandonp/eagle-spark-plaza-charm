@@ -368,7 +368,7 @@ const poison = no("poison", { dps: 3 })
 
 export const SKILLS: SkillDef[] = [
   skill({ id: "ashen_cleave", classId: "ashen", tree: "Entaille", name: "Fendeur", desc: "Arc large. Cher en souffle.", delivery: "arc", tags: ["axe", "sword", "mace", "unarmed"], weaponScale: 1.35, stamina: 16, cooldown: 0.9, range: 2.2, arc: 110 }),
-  skill({ id: "ashen_break", classId: "ashen", tree: "Entaille", name: "Brise-garde", desc: "Le prochain coup ouvre la chair (+15 % subis).", delivery: "self", mana: 8, cooldown: 6, buff: no("shred", {}) }),
+  skill({ id: "ashen_break", classId: "ashen", tree: "Entaille", name: "Brise-garde", desc: "Le prochain coup physique réussi inflige 15 % de dégâts de plus.", delivery: "self", mana: 8, cooldown: 6, buff: no("shred", {}) }),
   skill({ id: "ashen_execute", classId: "ashen", tree: "Entaille", name: "Exécution", desc: "Frappe lourde. ×1,8 sous 30 % de vie.", delivery: "arc", tags: ["axe", "sword", "mace", "unarmed"], weaponScale: 1.5, stamina: 18, cooldown: 2.2, range: 2, arc: 60, execute: true }),
   skill({ id: "ashen_ashwake", classId: "ashen", tree: "Entaille", name: "Sillage", desc: "Le sol derrière toi reste chaud.", delivery: "zone", flat: { type: "fire", min: 6, max: 9 }, mana: 12, cooldown: 4, range: 2.2, radius: 2, lifetime: 2, tick: 0.5, status: burn }),
   skill({ id: "ashen_shout", classId: "ashen", tree: "Rempart", name: "Cri de fer", desc: "+40 armure et +10 % physique, 6 s.", delivery: "self", mana: 12, cooldown: 8, buff: no("iron", { armor: 40, dmg: 0.1 }) }),

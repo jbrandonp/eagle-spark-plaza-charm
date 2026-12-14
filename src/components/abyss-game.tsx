@@ -473,6 +473,7 @@ export function AbyssGame() {
               <div className="panel max-w-md p-6">
                 <h2 className="font-display text-5xl">Tu es resté</h2>
                 <p className="mt-2 text-muted">L’étage recommence sur la même graine. Dix pour cent de l’or porté manque.</p>
+                <RunSummary world={world} />
                 <button className="btn btn-blood mt-4" onClick={() => { restartFloor(world); bump((n) => n + 1) }}>
                   Reprendre l’étage
                 </button>
@@ -484,6 +485,7 @@ export function AbyssGame() {
               <div className="panel max-w-md p-6">
                 <h2 className="font-display text-5xl">La cloche se tait</h2>
                 <p className="mt-2">Quatre étages. Un nom en moins dans le clocher. Veyre n’a pas changé.</p>
+                <RunSummary world={world} />
                 <button
                   className="btn btn-gold mt-4"
                   onClick={() => {
@@ -568,6 +570,14 @@ function Touch({ children, on }: { children: string; on: () => void }) {
   )
 }
 
+function RunSummary({ world }: { world: World }) {
+  const m = world.metrics
+  const minutes = Math.floor(m.activeSeconds / 60)
+  const seconds = Math.floor(m.activeSeconds % 60)
+  const rows = [["Temps actif en donjon",`${minutes}:${String(seconds).padStart(2,"0")}`],["Ennemis vaincus",m.kills],["Gardiens / boss",`${m.guardians} / ${m.bosses}`],["Dégâts reçus",Math.round(m.damageTaken)],["Morts / replis",`${m.deaths} / ${m.retreats}`],["Esquives",m.dodges],["Fioles utilisées",m.potions],["Or ramassé",m.goldCollected]]
+  return <section className="mt-4"><h3 className="font-display text-xl text-gold">Chronique de la descente</h3><dl className="mt-2 grid grid-cols-2 gap-2 text-sm">{rows.map(([name,value])=><div key={name}><dt className="text-muted">{name}</dt><dd>{value}</dd></div>)}</dl></section>
+}
+
 function Pause({
   world,
   onClose,
@@ -591,6 +601,7 @@ function Pause({
         {!world.town && <button className="btn" onClick={onAbandon}>Abandonner l’étage</button>}
         <button className="btn btn-gold" onClick={onTitle}>Titre</button>
       </div>
+      <RunSummary world={world} />
       <label className="mt-4 flex items-center gap-2">
         <input type="checkbox" checked={world.thick} onChange={(e) => { world.thick = e.target.checked }} />
         Télégraphes épais

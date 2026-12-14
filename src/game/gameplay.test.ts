@@ -51,3 +51,16 @@ test("click pickup preserves a full inventory and gold is independent",()=>{
   interact(w)
   assert.equal(w.player.inv[0]?.iid,item.iid)
 })
+
+test("run counters are local and survive a save",()=>{
+  const w=createWorld("ashen",7)
+  enterFloor(w,1)
+  w.actors=[]
+  for(let i=0;i<60;i++)step(w,1/60)
+  w.drops.push({id:"test-gold",x:w.player.x,z:w.player.z,item:null,gold:10})
+  step(w,1/60)
+  assert.ok(w.metrics.activeSeconds>=1)
+  assert.equal(w.metrics.goldCollected,10)
+  const restored=applySave(JSON.parse(JSON.stringify(toSave(w))))
+  assert.deepEqual(restored.metrics,w.metrics)
+})
