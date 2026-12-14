@@ -173,6 +173,33 @@ func configure(kind:String)->void:
 		var dagger:=mesh(right_hand,blade,Vector3(0,-0.23,-0.15),iron,0.8);dagger.rotation.z=PI
 		block(right_hand,Vector3(0,-0.02,-0.15),Vector3(0.16,0.045,0.08),bronze,0.6)
 		block(left_hand,Vector3(0,-0.02,-0.1),Vector3(0.09,0.18,0.1),bronze,0.5)
+	# Distinct class silhouettes and boss regalia; all details are included in the existing skinned material batches.
+	match role:
+		"ashen":
+			for side in [-1,1]:
+				var shoulder:Node3D=left_arm if side<0 else right_arm
+				for j in range(3):
+					block(shoulder,Vector3(side*(0.10+j*0.035),0.065-j*0.055,-0.015),Vector3(0.13,0.055,0.29),iron,0.65)
+			for j in range(5):orb(body,Vector3((j-2)*0.075,0.55,-0.245),0.028,bronze)
+		"lector","brine_oracle":
+			for j in range(6):
+				var angle:float=j*TAU/6.0
+				orb(right_hand,Vector3(cos(angle)*0.16,0.69,sin(angle)*0.16-0.22),0.025,bronze)
+			for j in range(3):block(body,Vector3(0,0.95-j*0.09,-0.285),Vector3(0.09,0.025,0.035),Color("#a1c2ce"))
+		"nightwire","name_eater":
+			for side in [-1,1]:
+				var arm:Node3D=left_elbow if side<0 else right_elbow
+				for j in range(3):block(arm,Vector3(side*0.064,-0.08-j*0.045,-0.08),Vector3(0.045,0.027,0.07),bronze,0.4)
+			block(head_pivot,Vector3(0,-0.015,-0.195),Vector3(0.29,0.08,0.045),cloth.darkened(0.4))
+		"tide_warden":
+			for side in [-1,1]:
+				for j in range(3):tapered(head_pivot,Vector3(side*(0.13+j*0.035),0.22+j*0.045,0),0.0,0.035,0.17,bronze,0.5)
+		"hollow_regent","mournful_sacristan":
+			for side in [-1,1]:
+				var shoulder:Node3D=left_arm if side<0 else right_arm
+				tapered(shoulder,Vector3(side*0.04,0.14,0),0.0,0.095,0.28,bronze,0.7)
+				for j in range(3):orb(mantle,Vector3(side*0.19,-0.16-j*0.18,0.12),0.037,bronze)
+			orb(body,Vector3(0,0.9,-0.31),0.065,Color("#9a607d"))
 	for sign_value in [-1,1]:
 		block(body,Vector3(sign_value*0.17,0.97,-0.29),Vector3(0.035,0.34,0.035),bronze,0.6)
 		for j in range(3):orb(body,Vector3(sign_value*0.21,0.72+j*0.12,-0.29),0.025,bronze)
