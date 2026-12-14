@@ -6,7 +6,7 @@ import {encodeSave,decodeSave} from "./save"
 import type {Item} from "./types"
 test("set bonuses and specialization use only active pieces and persist",()=>{
  const w=createWorld("vigile",12,true);w.player.level=7;w.gold=500;w.essence=100
- const base=(id:string):Item=>({iid:id,baseId:id,ilvl:7,rarity:"rare",affixes:[],uniqueId:null})
+ const base=(id:string):Item=>({iid:id,baseId:id,ilvl:7,rarity:"rare",affixes:[{id:"hp",value:6},{id:"mana",value:4},{id:"resist_fire",value:8}],uniqueId:null})
  const slots=["helm","chest","gloves"] as const
  for(const [i,id] of ["helm_iron","chest_iron","gloves_hide"].entries()){w.player.inv[i]=base(id);assert.ok(inscribe(w,i,"ward"));w.player.equip[slots[i]!]=w.player.inv[i]!;w.player.inv[i]=null}
  assert.equal(derive(w).sets.ward,3);assert.equal(w.gold,290);assert.equal(w.essence,64)

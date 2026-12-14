@@ -938,7 +938,8 @@ function finishObjective(w:World,a:Actor,rewarded:boolean){
     w.traps = []
     if(rewarded&&!w.chests.some(c=>c.kind==="boss"))w.chests.push({ x: a.x, z: a.z, opened: false, kind: "boss" })
     say(w, rewarded?"La cloche se tait. Un coffre reste au centre.":"La cloche se tait. Le legs a déjà été attribué.")
-    for (const o of w.actors) if (o.summoned) o.dead = true
+    for (const o of w.actors) if (o.summoned) {o.dead=true;o.hp=0}
+    w.projs=w.projs.filter(pr=>pr.friendly)
   } else if (w.objectiveDead && !w.town) {
     say(w, "Le gardien tombe. Les escaliers cèdent.")
   }
@@ -1114,11 +1115,13 @@ function aStatuses(a: Actor) {
 
 function tickStatuses(w: World, dt: number, list: StatusInst[], x: number, z: number, onDmg: (n: number, type: DamageType) => void) {
   for (const s of list) {
+    if(!Number.isFinite(s.tick)||s.tick<0.05||!Number.isFinite(s.tickAcc)){s.left=0;continue}
     const active = Math.max(0, Math.min(dt, s.left))
     s.left -= dt
     if (s.dps > 0 && s.tick > 0) {
       s.tickAcc += active
-      while (s.tickAcc >= s.tick) {
+      let ticks=0
+      while (s.tickAcc >= s.tick && ticks++<32) {
         s.tickAcc -= s.tick
         onDmg(s.dps * s.tick, s.type)
       }
@@ -2004,6 +2007,7 @@ function bossStep(w: World, a: Actor, dt: number, dist: number) {
   }
   if (ratio < 0.35) {
     a.summonT -= dt
+    w.actors=w.actors.filter(o=>!o.summoned||!o.dead)
     const alive = w.actors.filter((o) => o.summoned && !o.dead).length
     if (a.summonT <= 0 && alive < 4) {
       a.summonT = 8
@@ -2021,9 +2025,10 @@ function bossStep(w: World, a: Actor, dt: number, dist: number) {
           },
           w.floorIndex,
         )
+        if(blocked(w,s.x,s.z,s.radius*0.4))continue
         s.summoned = true
         s.aggro = true
-        w.actors.push(s)
+        if(w.actors.length<40)w.actors.push(s)
       }
     }
   }
@@ -2041,10 +2046,9 @@ function separate(w: World) {
       const min = a.radius + b.radius
       if (d > 0.001 && d < min) {
         const push = ((min - d) / d) * 0.5
-        a.x -= dx * push
-        a.z -= dz * push
-        b.x += dx * push
-        b.z += dz * push
+        const am=slide(w,a.x,a.z,-dx*push,-dz*push,a.radius*0.4)
+        const bm=slide(w,b.x,b.z,dx*push,dz*push,b.radius*0.4)
+        a.x=am.x;a.z=am.z;b.x=bm.x;b.z=bm.z
       }
     }
   }
@@ -2499,7 +2503,7 @@ export function toSave(w: World): SaveBlob {
   void _l
   void _d
   void _i
-  return {
+  return structuredClone({
     version: 1,
     classId: w.classId,
     seed: w.seed,
@@ -2517,10 +2521,11 @@ export function toSave(w: World): SaveBlob {
     stashGold: w.stashGold,
     ...(w.town ? {} : { floor: { tiles: Array.from(w.tiles), revealed: Array.from(w.revealed), actors: w.actors, actorStatuses: w.actors.map(aStatuses), stairs: w.stairs, gate: w.gate, arena: w.arena, drops: w.drops, chests: w.chests, traps: w.traps, shrine: w.shrine, cracked: w.cracked, secret: w.secret, objectiveDead: w.objectiveDead, locked: w.locked, entryGold: w.entryGold } }),
     player,
-  }
+  })
 }
 
 export function applySave(data: SaveBlob): World {
+  data=structuredClone(data)
   const w = createWorld(data.classId, data.seed,data.campaignLength===10)
   w.challengeTier=data.challengeTier??0;w.highestChallenge=data.highestChallenge??0;w.essence=data.essence??0;w.bestiary={...data.bestiary};w.specialization=data.specialization??"";w.floorContract=data.floorContract??null;w.rewardedObjectives=[...(data.rewardedObjectives??[])];w.rewardedEnemies=[...(data.rewardedEnemies??data.floor?.actors.filter(a=>a.dead&&!a.summoned).map(a=>(data.challengeTier??0)+":"+a.id)??[])]
   Object.assign(w.player, data.player)

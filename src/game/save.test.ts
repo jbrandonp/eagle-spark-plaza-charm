@@ -8,7 +8,7 @@ test("checksum is independent of object key order", () => {
   assert.notEqual(checksum({a:1,b:2}),checksum({a:1,b:3}))
 })
 test("save envelope round trips all classes and rejects corruption", () => {
-  for (const id of ["ashen","lector","nightwire"] as const) {
+  for (const id of ["ashen","lector","nightwire","vigile"] as const) {
     const w = createWorld(id,42)
     enterFloor(w,2)
     const raw = encodeSave(toSave(w))
@@ -26,4 +26,28 @@ test("legacy saves are accepted only with valid structure", () => {
   const malformed=JSON.parse(raw)
   malformed.player.inv=[]
   assert.equal(decodeSave(JSON.stringify(malformed)),null)
+})
+
+test("corrupt saves with a valid checksum cannot inject unsafe status periods, illegal equipment or duplicate inventory",()=>{
+ const w=createWorld("ashen",42,true);enterFloor(w,2);const original=JSON.parse(encodeSave(toSave(w))).run
+ const mutations=[
+  (s:any)=>{s.player.statuses=[{id:"burn",type:"fire",left:1,tick:1e-300,tickAcc:0,dps:1,slow:0,taken:0,armor:0,dmg:0,as:0,move:0,stun:0,fear:0}]},
+  (s:any)=>{s.player.equip.helm=s.player.equip.weapon;s.player.equip.weapon=null},
+  (s:any)=>{s.player.inv[0]=s.player.equip.weapon},
+  (s:any)=>{s.player.equip.weapon.rarity="magic";s.player.equip.weapon.affixes=[{id:"hp",value:10000000}]},
+  (s:any)=>{s.player.ranks.lector_ember=1},
+  (s:any)=>{s.floor.actors[0].move=1e100},
+  (s:any)=>{s.floor.actors.push({...s.floor.actors[0]});s.floor.actorStatuses.push([])},
+  (s:any)=>{s.player.unspent=-1},
+  (s:any)=>{s.player.equip.weapon.uniqueId="hem_thread"},
+  (s:any)=>{s.player.equip.weapon.rarity="rare";s.player.equip.weapon.affixes=[{id:"hp",value:6},{id:"hp",value:7},{id:"mana",value:4}]}
+ ]
+ for(const mutate of mutations){const run=structuredClone(original);mutate(run);assert.equal(decodeSave(JSON.stringify({version:1,checksum:checksum(run),run})),null)}
+ assert.ok(decodeSave(encodeSave(toSave(w))))
+})
+test("save snapshots and loaded worlds never share mutable inventory or actor state",()=>{
+ const w=createWorld("vigile",12,true);enterFloor(w,3)
+ const snap=toSave(w);const hp=snap.player.hp;const enemy=snap.floor!.actors[0]!.hp
+ w.player.hp=1;w.actors[0]!.hp=1
+ assert.equal(snap.player.hp,hp);assert.equal(snap.floor!.actors[0]!.hp,enemy)
 })

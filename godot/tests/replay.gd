@@ -16,8 +16,8 @@ func replay(id:String,seed_value:int)->String:
 	return JSON.stringify(sim.snapshot()).sha256_text()
 func _initialize()->void:
 	var failures:int=0
-	for id in ["ashen","lector","nightwire"]:
+	for id in ["ashen","lector","nightwire","vigile"]:
 		for seed_value in [12,99,42]:
 			if replay(id,seed_value)!=replay(id,seed_value):failures+=1;push_error("Replay mismatch "+id+":"+str(seed_value))
-	print("REPLAY cases=9 failures=",failures)
+	print("REPLAY cases=12 failures=",failures)
 	quit(1 if failures>0 else 0)

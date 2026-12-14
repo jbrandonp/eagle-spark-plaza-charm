@@ -1,6 +1,7 @@
 import {CONTRACTS,validSigil} from "./rpg"
 import {NATIVE_CRAFT} from "./muse-content"
-import type {Item} from "./types"
+import type {Item,ClassId} from "./types"
+import {maxSkillRank,skillUnlockLevel} from "./design"
 import { AFFIX_MAP, BASE_MAP, CLASSES, MAP, MUTATORS, SKILL_MAP, UNIQUES, ENEMIES } from "./data"
 import type { SaveBlob } from "./world"
 import { validMetrics } from "./metrics"
@@ -15,56 +16,77 @@ const point = (v: unknown) => record(v) && finite(v.x) && finite(v.z)
 const bool = (v: unknown) => typeof v === "boolean"
 const damageTypes = ["physical", "fire", "cold", "lightning", "poison", "shadow"]
 const numericFields = (v: Record<string, unknown>, keys: string[]) => keys.every(k => finite(v[k]))
-const safeTree = (v: unknown): boolean => {
+const safeTree = (v: unknown,depth=0): boolean => {
+  if(depth>32)return false
   if (v === null || typeof v === "boolean" || typeof v === "string") return true
   if (typeof v === "number") return finite(v)
-  if (Array.isArray(v)) return v.every(safeTree)
-  return record(v) && Object.keys(v).every(k => !["__proto__", "prototype", "constructor"].includes(k) && safeTree(v[k]))
+  if (Array.isArray(v)) return v.length<=10000&&v.every(x=>safeTree(x,depth+1))
+  return record(v) && Object.keys(v).every(k => !["__proto__", "prototype", "constructor"].includes(k) && safeTree(v[k],depth+1))
 }
 function item(v: unknown): boolean {
-  if (v === null) return true
-  return record(v) && text(v.iid) && (own(BASE_MAP, v.baseId) || oneOf(v.baseId, ["potion_hp", "potion_mana"])) &&
-    oneOf(v.rarity, ["normal", "magic", "rare", "epic", "legendary"]) && integer(v.ilvl, 1) &&
-    (v.uniqueId === null || UNIQUES.some(u => u.id === v.uniqueId)) && Array.isArray(v.affixes) &&
-    v.affixes.every(a => record(a) && own(AFFIX_MAP, a.id) && finite(a.value)) && (v.sigil===undefined||validSigil(v as unknown as Item,v.sigil))
+  if(v===null)return true
+  if(!record(v)||!text(v.iid)||v.iid.length<1||v.iid.length>80||!integer(v.ilvl,1,100)||!Array.isArray(v.affixes)||v.affixes.length>4)return false
+  if(oneOf(v.baseId,["potion_hp","potion_mana"]))return v.rarity==="normal"&&v.affixes.length===0&&v.uniqueId===null&&v.sigil===undefined
+  if(!own(BASE_MAP,v.baseId)||!oneOf(v.rarity,["normal","magic","rare","epic","legendary"]))return false
+  const allowed:Record<string,number[]>={normal:[0],magic:[1,2],rare:[3,4],epic:[4],legendary:[0]}
+  if(!allowed[String(v.rarity)]!.includes(v.affixes.length))return false
+  const families=new Set<string>()
+  for(const roll of v.affixes){
+    if(!record(roll)||!own(AFFIX_MAP,roll.id))return false
+    const a=AFFIX_MAP[roll.id]!
+    if(families.has(a.family)||!integer(roll.value,a.tiers[0]![0],a.tiers[a.tiers.length-1]![1]))return false
+    families.add(a.family)
+  }
+  if(v.rarity==="legendary"?!UNIQUES.some(u=>u.id===v.uniqueId&&u.baseId===v.baseId):v.uniqueId!==null)return false
+  return v.sigil===undefined||validSigil(v as unknown as Item,v.sigil)
 }
 function status(v: unknown): boolean {
   return record(v) && text(v.id) && oneOf(v.type, damageTypes) &&
-    numericFields(v, ["left","tick","tickAcc","dps","slow","taken","armor","dmg","as","move","stun","fear"]) && finite(v.tick) && v.tick>0
+    numericFields(v, ["left","tick","tickAcc","dps","slow","taken","armor","dmg","as","move","stun","fear"]) && finite(v.tick) && v.tick>=0.05 && v.tick<=60 && finite(v.tickAcc)&&v.tickAcc>=0&&v.tickAcc<=60 && finite(v.left)&&v.left>=-1&&v.left<=3600 && ["dps","slow","taken","armor","dmg","as","move","stun","fear"].every(k=>Math.abs(Number(v[k]))<=100000)
 }
 const slots = ["weapon","offhand","helm","chest","gloves","boots","amulet","ring","ring2"]
 const playerNumbers = ["x","z","facing","hp","mana","stamina","stamPause","level","xp","unspent","skillPoints","potionCd","dodgeX","dodgeZ","stealth","bell"]
 const playerKeys = [...playerNumbers,"attrs","ranks","bar","equip","inv","stash","potions","cds","statuses","shred"]
-function player(v: unknown): boolean {
+function player(v: unknown,cls:ClassId): boolean {
   if (!record(v) || !Object.keys(v).every(k => playerKeys.includes(k)) || !numericFields(v, playerNumbers)) return false
-  if (!integer(v.level, 1, 30) || !record(v.attrs) || !numericFields(v.attrs, ["str","dex","int","vit","nrg"])) return false
-  if (!record(v.ranks) || !Object.entries(v.ranks).every(([k,n]) => own(SKILL_MAP,k) && integer(n,0,5))) return false
+  if (!integer(v.level, 1, 30) || !record(v.attrs) || !["str","dex","int","vit","nrg"].every(k=>integer((v.attrs as Record<string,unknown>)[k],1,1000))) return false
+  if(!integer(v.xp,0,1000000000)||!integer(v.unspent,0,145)||!integer(v.skillPoints,0,29)||!["hp","mana","stamina"].every(k=>Number(v[k])>=0&&Number(v[k])<=100000)||Number(v.stamina)>100.001)return false
+  if(Math.abs(Number(v.x))>MAP*4||Math.abs(Number(v.z))>MAP*4)return false
+  if (!record(v.ranks) || !Object.entries(v.ranks).every(([k,n]) => own(SKILL_MAP,k) && SKILL_MAP[k]!.classId===cls && integer(n,0,maxSkillRank(SKILL_MAP[k]!)) && (n===0||Number(v.level)>=skillUnlockLevel(SKILL_MAP[k]!)))) return false
   if (!record(v.bar) || !own(SKILL_MAP,v.bar.primary) || !own(SKILL_MAP,v.bar.secondary)) return false
-  if (!record(v.equip) || !slots.every(k => item((v.equip as Record<string, unknown>)[k]))) return false
+  const ranks=v.ranks
+  if(![v.bar.primary,v.bar.secondary].every(k=>SKILL_MAP[k]!.classId===cls&&!SKILL_MAP[k]!.passive&&Number(ranks[k])>=1))return false
+  if (!record(v.equip) || Object.keys(v.equip).length!==slots.length || !slots.every(k => {const it=(v.equip as Record<string,unknown>)[k];return item(it)&&(it===null||(record(it)&&own(BASE_MAP,it.baseId)&&BASE_MAP[it.baseId]!.slot===(k==="ring2"?"ring":k)))})) return false
   if (!Array.isArray(v.inv) || v.inv.length !== 40 || !v.inv.every(item) || !Array.isArray(v.stash) || v.stash.length !== 60 || !v.stash.every(item)) return false
   return Array.isArray(v.potions) && v.potions.length === 2 && v.potions.every(p => oneOf(p, ["hp","mana",null])) &&
-    record(v.cds) && Object.values(v.cds).every(finite) && Array.isArray(v.statuses) && v.statuses.every(status) && bool(v.shred)
+    record(v.cds) && Object.entries(v.cds).every(([k,n])=>own(SKILL_MAP,k)&&finite(n)&&n>=0&&n<=3600) && Array.isArray(v.statuses) && v.statuses.length<=64 && v.statuses.every(status) && bool(v.shred)
 }
 function actor(v: unknown): boolean {
   return record(v) && text(v.id) && own(ENEMIES,v.enemyId) && text(v.name) && text(v.color) &&
     oneOf(v.rank,["normal","elite","guardian","boss"]) && (v.affix === null || text(v.affix)) &&
     oneOf(v.dmgType,damageTypes) && oneOf(v.attack,["circle","line","projectile","boss"]) &&
     numericFields(v,["x","z","facing","hp","maxHp","radius","defense","armor","resist","move","aggroR","range","telegraph","recoverT","homeX","homeZ","leash","cd","recover","hurt","pathCd","bellT","spikeT","summonT","phaseSaid","mlvl"]) &&
-    Array.isArray(v.dmg) && v.dmg.length === 2 && v.dmg.every(finite) && Array.isArray(v.path) && v.path.every(point) &&
+    Array.isArray(v.dmg) && v.dmg.length === 2 && v.dmg.every(finite) && Array.isArray(v.path) && v.path.length<=MAP*MAP && v.path.every(point) && Number(v.hp)>=0&&Number(v.hp)<=Number(v.maxHp)&&Number(v.maxHp)>0&&Number(v.maxHp)<=1000000&&Number(v.radius)>0&&Number(v.radius)<=5&&Number(v.move)>=0&&Number(v.move)<=100&&Math.abs(Number(v.x))<=MAP*4&&Math.abs(Number(v.z))<=MAP*4 &&
     bool(v.aggro) && bool(v.dead) && bool(v.summoned)
 }
 function floor(v: unknown): boolean {
   if (!record(v) || !Array.isArray(v.tiles) || v.tiles.length !== MAP * MAP || !v.tiles.every(t=>integer(t,0,3)) ||
     !Array.isArray(v.revealed) || v.revealed.length !== v.tiles.length || !v.revealed.every(t=>integer(t,0,1))) return false
-  if (!Array.isArray(v.actors) || !v.actors.every(actor) || !Array.isArray(v.actorStatuses) || v.actorStatuses.length !== v.actors.length ||
-    !v.actorStatuses.every(s=>Array.isArray(s) && s.every(status))) return false
-  return Array.isArray(v.drops) && v.drops.every(d=>record(d) && point(d) && text(d.id) && item(d.item) && integer(d.gold)) &&
+  if (!Array.isArray(v.actors) || v.actors.length>256 || !v.actors.every(actor) || new Set(v.actors.map(a=>a.id)).size!==v.actors.length || !Array.isArray(v.actorStatuses) || v.actorStatuses.length !== v.actors.length ||
+    !v.actorStatuses.every(s=>Array.isArray(s) && s.length<=64 && s.every(status))) return false
+  return Array.isArray(v.drops) && v.drops.length<=1000 && v.drops.every(d=>record(d) && point(d) && text(d.id) && item(d.item) && integer(d.gold)) &&
     (v.stairs === undefined || point(v.stairs)) && (v.gate === undefined || point(v.gate)) && (v.arena === undefined || v.arena === null || (record(v.arena) && numericFields(v.arena,["x","z","w","h"]))) &&
-    Array.isArray(v.chests) && v.chests.every(c=>record(c) && point(c) && bool(c.opened) && oneOf(c.kind,["treasure","boss"])) &&
-    Array.isArray(v.traps) && v.traps.every(t=>record(t) && numericFields(t,["tx","tz","cd","t"])) &&
+    Array.isArray(v.chests) && v.chests.length<=32 && v.chests.every(c=>record(c) && point(c) && bool(c.opened) && oneOf(c.kind,["treasure","boss"])) &&
+    Array.isArray(v.traps) && v.traps.length<=MAP*MAP && v.traps.every(t=>record(t) && numericFields(t,["tx","tz","cd","t"])) &&
     (v.shrine === null || (record(v.shrine) && point(v.shrine) && text(v.shrine.id) && bool(v.shrine.used))) &&
     (v.cracked === null || (record(v.cracked) && numericFields(v.cracked,["tx","tz","hp"]))) &&
     (v.secret === null || point(v.secret)) && bool(v.objectiveDead) && bool(v.locked) && integer(v.entryGold)
+}
+function distinctItems(v:Record<string,unknown>):boolean{
+  const p=v.player as {equip:Record<string,Item|null>;inv:(Item|null)[];stash:(Item|null)[]}
+  const f=v.floor as {drops:{item:Item|null}[]}|undefined
+  const ids=[...Object.values(p.equip),...p.inv,...p.stash,...(f?.drops??[]).map(d=>d.item)].filter((it):it is Item=>it!==null).map(it=>it.iid)
+  return new Set(ids).size===ids.length
 }
 export function validSave(v: unknown): v is SaveBlob {
   return record(v) && safeTree(v) && v.version === 1 && own(CLASSES,v.classId) && integer(v.seed,1) && integer(v.floorIndex,0,v.campaignLength===10?10:4) &&
@@ -79,7 +101,7 @@ export function validSave(v: unknown): v is SaveBlob {
     integer(v.gold) && Array.isArray(v.cleared) && v.cleared.length === (v.campaignLength===10?11:5) && v.cleared.every(bool) && bool(v.questDone) &&
     (v.mutatorPrev === null || MUTATORS.some(m=>m.id===v.mutatorPrev)) &&
     (v.loreSeen === undefined || (Array.isArray(v.loreSeen) && v.loreSeen.length <= 100 && v.loreSeen.every(text))) && (v.metrics === undefined || validMetrics(v.metrics)) && (v.vow === undefined || bool(v.vow)) && (v.rngState === undefined || integer(v.rngState,0,0xffffffff)) && (v.dropN === undefined || integer(v.dropN)) &&
-    (v.stashGold === undefined || integer(v.stashGold)) && (v.floor === undefined || floor(v.floor)) && player(v.player)
+    (v.stashGold === undefined || integer(v.stashGold)) && (v.floor === undefined || floor(v.floor)) && player(v.player,v.classId as ClassId) && distinctItems(v)
 }
 function canonical(v: unknown): string {
   if (Array.isArray(v)) return "[" + v.map(canonical).join(",") + "]"
