@@ -8,10 +8,13 @@ h1{font-family:Georgia,serif;font-size:clamp(30px,7vw,50px);margin:12px 0}
 #launcher button,#loading button{display:block;width:100%;margin:12px 0}
 #launcher p{line-height:1.45}#launcher details{margin-top:20px;border-top:1px solid #594735;padding-top:12px}
 #progress{width:100%;height:18px;accent-color:#c49b62}
-#game{height:100%;height:100dvh;display:flex;flex-direction:column;padding-top:env(safe-area-inset-top);padding-bottom:env(safe-area-inset-bottom);background:#100d12}
+#game{height:100%;height:100dvh;display:flex;flex-direction:column;padding-top:env(safe-area-inset-top);padding-bottom:max(env(safe-area-inset-bottom),var(--sota-bottom-inset,0px));background:#100d12}
 #gamebar{flex:none;display:flex;align-items:center;justify-content:space-between;gap:8px;padding:2px max(8px,env(safe-area-inset-right)) 2px max(8px,env(safe-area-inset-left));background:#221b1d;font-size:12px}
 #gamebar button{font-size:12px;padding:4px 10px}
 #stage{flex:1;min-height:0;position:relative;overflow:hidden}
 #stage>#canvas,#stage>#root{display:block;width:100%;height:100%;touch-action:none}
 #stage>.sota-root,#stage #root .sota-root{height:100%!important;max-height:100%!important}
 #loading{position:fixed;inset:0;z-index:10;background:#141015;max-height:none;display:flex;flex-direction:column;justify-content:center}
+
+/* Reserve a small bottom clearance on mobile hosts without an exposed safe-area inset. */
+@media (pointer:coarse){#game{--sota-bottom-inset:8px}#gamebar{padding-block:0}#gamebar button{max-width:76%;white-space:normal;line-height:1.15}}
