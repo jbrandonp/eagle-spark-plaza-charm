@@ -342,7 +342,7 @@ func update_visuals()->void:
 			var label:=enemy_labels[i]
 			label.visible=true
 			label.position=visual.position+Vector3(0,1.1*visual.scale.y,0)
-			label.text="%s %d/%d"%[sim.rules["enemies"][e["kind"]]["name"],e["hp"],e["max_hp"]]
+			label.text="%s %s %d/%d"%[sim.rules["enemies"][e["kind"]]["name"],e.get("affix",""),e["hp"],e["max_hp"]]
 			label.modulate=Color("#efc778") if e["rank"]!="normal" else Color("#e8dfd2")
 	for i in range(warning_pool.size()):
 		var visual:=warning_pool[i]
@@ -353,7 +353,7 @@ func update_visuals()->void:
 		var at:Vector2=w["pos"]
 		if w["shape"]=="line" or w["shape"]=="projectile":
 			var dir:Vector2=w["direction"]
-			var length:float=4 if w["shape"]=="line" else 7
+			var length:float=4 if w["shape"]=="line" else 12
 			visual.position=p3(at+dir*length/2,0.035)
 			visual.scale=Vector3(0.6,1,length/2)
 			visual.rotation.y=atan2(dir.x,dir.y)
@@ -409,7 +409,7 @@ func _physics_process(delta:float)->void:
 	var axis:=Vector2(Input.get_axis("move_left","move_right"),Input.get_axis("move_back","move_forward"))
 	var wish:=Movement.wish(camera.global_transform.basis,axis)
 	aim=cursor()
-	sim.tick(delta,Vector2(wish.x,wish.z),aim,false,Input.is_action_just_pressed("skill_primary"),Input.is_action_just_pressed("skill_secondary"),Input.is_action_just_pressed("dodge"))
+	sim.tick(delta,Vector2(wish.x,wish.z),aim,Input.is_action_pressed("basic_attack") and Input.is_physical_key_pressed(KEY_SHIFT),Input.is_action_just_pressed("skill_primary"),Input.is_action_just_pressed("skill_secondary"),Input.is_action_just_pressed("dodge"))
 	if Input.is_action_just_pressed("potion_1"):sim.potion(0)
 	if Input.is_action_just_pressed("potion_2"):sim.potion(1)
 	if Input.is_action_just_pressed("interact"):

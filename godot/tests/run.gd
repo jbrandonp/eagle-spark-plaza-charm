@@ -128,10 +128,26 @@ func _initialize() -> void:
 	retry.hit_enemy(victim,10000,"physical",false)
 	var xp_before:int=retry.xp
 	var kills_before:int=retry.kills
+	var drops_before:int=retry.drops.size()
 	retry.outcome="dead";retry.interact()
 	retry.hit_enemy(retry.enemies[0],10000,"physical",false)
-	check(retry.xp==xp_before and retry.kills==kills_before and retry.drops.is_empty(),"no death farming")
+	check(retry.xp==xp_before and retry.kills==kills_before and retry.drops.size()==drops_before,"no death farming; pending rewards preserved")
 	retry.attribute_points=3
 	check(retry.allocate_attribute("vit") and retry.gear["attrs"]["vit"]==15,"native attribute allocation")
+	for selected in ["ashen","lector","nightwire"]:
+		var combat_run:=Expedition.new(campaign,balance,design,classes,floors,selected,12)
+		combat_run.level=7;combat_run.skill_points=40;combat_run.allocated={"str":20,"dex":20,"int":20};combat_run.refresh_gear()
+		for s in catalog["skills"]:
+			if s["classId"]!=selected:continue
+			check(combat_run.learn(s["id"]),"learn "+str(s["id"]))
+			if s["passive"]!="":continue
+			var slot:int=1 if combat_run.selected_skills[0]==s["id"] else 0
+			if combat_run.selected_skills[slot]!=s["id"]:
+				check(combat_run.assign_skill(s["id"],slot),"assign "+str(s["id"]))
+			combat_run.skill_cds.clear();combat_run.mana=combat_run.max_mana;combat_run.stamina=100;combat_run.windup=0;combat_run.potions.assign([2,2])
+			combat_run.potion_cd=0;combat_run.zones.clear();combat_run.projectiles.clear()
+			if not s["tags"].is_empty() and not s["tags"].any(func(tag:String)->bool:return combat_run.gear["tags"].has(tag)):continue
+			combat_run.cast(slot==0,combat_run.pos+Vector2(1,0))
+			check(combat_run.skill_cds.has(s["id"]),"cast "+str(s["id"]))
 	print("Godot foundation checks; failures: ", failures)
 	quit(1 if failures else 0)

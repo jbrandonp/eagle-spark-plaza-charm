@@ -30,6 +30,9 @@ var primary_buffer:float=0
 var run_damage:float=0
 var run_potions:int=0
 var run_dodges:int=0
+var last_revealed:=Vector2i(-999,-999)
+var input_aim:=Vector2.ZERO
+var layout_version:int=2
 var bell_hits:int=0
 var shred:bool=false
 var skill_cds:Dictionary={}
@@ -134,8 +137,8 @@ static func tile_of(p:Vector2)->Vector2i:
 func load_floor(index:int)->void:
 	floor_index=index
 	mutator=Design.floor_mutator(seed_value,index)
-	plan=Dungeon.generate(seed_value,index,floors,mutator)
-	discovered.clear();floor_kills=0;chest_opened=false;chest_pos=Vector2.ZERO
+	plan=Dungeon.generate(seed_value,index,floors,mutator if layout_version>=2 else "narrow")
+	discovered.clear();last_revealed=Vector2i(-999,-999);floor_kills=0;chest_opened=false;chest_pos=Vector2.ZERO
 	attack_buffer=0;dodge_buffer=0;primary_buffer=0;secondary_buffer=0
 	for room in plan["rooms"]:
 		if room["kind"]=="treasure":chest_pos=center(room["center"])
@@ -193,6 +196,10 @@ func spawn_enemy(kind:String,rank:String,at:Vector2,summoned:bool)->void:
 	var depth:float=maxf(0,floor_index-float(e["home"]))
 	var maximum:float=float(e["hp"])*float(mult["hp"])*(1+0.18*depth)*(1.2 if mutator=="tithe" else 1.0)
 	enemies.append({"id":next_id,"kind":kind,"rank":rank,"pos":at,"home":at,"hp":maximum,"max_hp":maximum,"damage":float(e["damage"])*float(mult["damage"])*(1+0.10*depth),"cd":0.5,"recover":0.0,"facing":Vector2(0,1),"route":[],"path_cd":0.0,"bleed":0.0,"bleed_time":0.0,"summoned":summoned})
+	if rank=="elite":
+		var affix:String=["swift","brutal","molten","warded"][posmod(seed_value+floor_index+next_id,4)]
+		enemies.back()["affix"]=affix
+		if affix=="brutal":enemies.back()["damage"]*=1.35
 	next_id+=1
 
 func valid_position(p:Vector2,radius:float=0.28)->bool:
@@ -243,7 +250,7 @@ func move_direction(wish:Vector2)->Vector2:
 		if e.is_empty():target_id=-1;has_goal=false
 		else:
 			goal=e["pos"]
-			if pos.distance_to(goal)<=float(rules["player"]["base_range"]) and clear_line(pos,goal):return Vector2.ZERO
+			if pos.distance_to(goal)<=float(gear.get("range",1.4)) and clear_line(pos,goal):return Vector2.ZERO
 			if clear_line(pos,goal):return pos.direction_to(goal)
 			if route.is_empty() or route.back()!=tile_of(goal):route=Dungeon.astar(tiles,tile_of(pos),tile_of(goal))
 	if not has_goal:return Vector2.ZERO
@@ -258,7 +265,7 @@ func hit_enemy(e:Dictionary,raw:float,kind:String,can_miss:bool=true,bleed:float
 	var def:Dictionary=rules["enemies"][e["kind"]]
 	if e["rank"]=="boss" and pos.distance_to(center(plan["boss"]))>9:return false
 	if can_miss and rng.randf()>Combat.hit_chance(attack_rating,float(def["defense"]),balance):return false
-	var damage:=Combat.mitigate(raw*(1.25 if shrine_bonus>0 else 1.0)*(1.0+enemy_effect(e,"taken"))*(1.0+buff_value("dmg") if kind=="physical" else 1.0),kind,float(def["armor"])+enemy_effect(e,"armor"),0,balance)
+	var damage:=Combat.mitigate(raw*(1.25 if shrine_bonus>0 else 1.0)*(1.0+enemy_effect(e,"taken"))*(1.0+buff_value("dmg") if kind=="physical" else 1.0),kind,float(def["armor"])+enemy_effect(e,"armor")+(24.0 if e.get("affix","")=="warded" else 0.0),0,balance)
 	if can_miss and rng.randf()<Combat.crit_chance(float(gear.get("attrs",{}).get("dex",10)),float(gear.get("crit",0)),balance):damage*=1.5
 	if kind=="physical" and shred and can_miss:damage*=1.15;shred=false
 	e["hp"]=maxf(0,float(e["hp"])-damage)
@@ -270,6 +277,8 @@ func hit_enemy(e:Dictionary,raw:float,kind:String,can_miss:bool=true,bleed:float
 
 func kill_enemy(e:Dictionary)->void:
 	if bool(e["summoned"]):return
+	if e.get("affix","")=="molten" and warnings.size()<24:
+		warnings.append({"source":e["id"],"pos":e["pos"],"shape":"circle","direction":Vector2.ZERO,"radius":2.1,"delay":0.9,"left":0.9,"damage":e["damage"],"type":"fire","allow_dead":true})
 	floor_kills+=1
 	var reward_id:String="%d:%d"%[floor_index,int(e["id"])]
 	if rewarded.has(reward_id):
@@ -312,8 +321,7 @@ func finish_objective(e:Dictionary)->void:
 			for other in enemies:
 				if bool(other["summoned"]):other["hp"]=0.0
 			warnings.clear()
-			for i in range(projectiles.size()-1,-1,-1):
-				if not bool(projectiles[i]["friendly"]):projectiles.remove_at(i)
+			# Hostile projectiles are discarded by the tick loop after the boss dies.
 			message="La cloche se tait. Le legs attend."
 
 func roll_rarity(rank:String)->int:
@@ -334,7 +342,7 @@ func player_damage(raw:float,kind:String,source:int=-1)->void:
 	if not attacker.is_empty() and kind=="physical":
 		var reflected:float=float(gear.get("thorns",0))
 		if int(ranks.get("ashen_riposte",0))>0 and rng.randf()<0.2:reflected+=(before-hp)*0.5
-		if reflected>0:hit_enemy(attacker,reflected,"physical",false)
+		if reflected>0 and hp>0:hit_enemy(attacker,reflected,"physical",false)
 	if hp<=0:
 		deaths+=1
 		outcome="dead"
@@ -427,7 +435,7 @@ func skill_hit(e:Dictionary,s:Dictionary,raw:float,kind:String)->void:
 			if float(effect.get("fear",0))>0:duration=float(effect["fear"])
 		apply_effect(e,effect,duration)
 		if rear and s["id"]=="night_cut" and gear.get("uniques",[]).has("hem_thread"):apply_effect(e,{"id":"bleed","dps":4})
-		if float(s["pull"])>0 and e["rank"]!="boss":e["pos"]=slide(ep,ep.direction_to(pos)*float(s["pull"]),0.2)
+		if float(s["pull"])>0 and e["rank"]!="boss":e["pos"]=slide(ep,ep.direction_to(pos)*minf(ep.distance_to(pos),float(s["pull"])),0.2)
 
 func cast(primary:bool,aim:Vector2)->void:
 	if outcome!="play" or dodge_timer>0 or windup>0:return
@@ -520,23 +528,36 @@ func ai(e:Dictionary,dt:float)->void:
 	e["recover"]=maxf(0,float(e["recover"])-dt)
 	if e["rank"]=="boss":
 		var boss_center:=center(plan["boss"])
-		if pos.distance_to(boss_center)>9:return
+		if pos.distance_to(boss_center)>9:
+			if boss_engaged:
+				boss_engaged=false
+				for i in range(warnings.size()-1,-1,-1):
+					if int(warnings[i]["source"])==int(e["id"]):warnings.remove_at(i)
+				e["pos"]=boss_center
+			return
 		boss_engaged=true
 		boss_patterns(e,dt)
 	if dist>10 or float(e["recover"])>0 or stealth_timer>0:return
 	if enemy_effect(e,"fear")>0:
 		e["pos"]=slide(ep,-ep.direction_to(pos)*float(def["speed"])*dt,0.2);return
 	e["facing"]=ep.direction_to(pos)
+	if e["kind"]=="ash_cultist" and dist<2.8 and float(e["cd"])>0:
+		e["pos"]=slide(ep,-ep.direction_to(pos)*float(def["speed"])*dt,0.2);return
 	if dist<=float(def["range"]) and clear_line(ep,pos):
 		if float(e["cd"])<=0 and warnings.size()<8:
 			var shape:String="projectile" if e["kind"]=="ash_cultist" else "line" if e["kind"]=="grave_brute" else "circle"
-			announce(e,ep,shape,ep.direction_to(pos),float(def["radius"]),float(def["windup"]))
-			e["cd"]=float(def["windup"])+float(def["recovery"])
-			e["recover"]=float(def["windup"])+float(def["recovery"])*0.45
+			var delay:float=maxf(0.24,float(def["windup"])*(0.8 if e.get("affix","")=="swift" else 1.15 if e.get("affix","")=="brutal" else 1.0))
+			announce(e,ep,shape,ep.direction_to(pos),float(def["radius"]),delay)
+			e["cd"]=delay+float(def["recovery"])
+			e["recover"]=delay+float(def["recovery"])*0.45
 		return
 	if dist>9 or ep.distance_to(e["home"])>14:
-		if e["rank"]!="boss":return
+		if e["rank"]!="boss":
+			var home:Vector2=e["home"]
+			if ep.distance_to(home)>0.2 and clear_line(ep,home):e["pos"]=slide(ep,ep.direction_to(home)*float(def["speed"])*dt,0.2)
+			return
 	var direction:=ep.direction_to(pos)
+	if e["kind"]=="crypt_bat" and dist>2.0 and clear_line(ep,pos):direction=direction.rotated(0.45 if int(e["id"])%2==0 else -0.45)
 	if not clear_line(ep,pos):
 		e["path_cd"]=float(e["path_cd"])-dt
 		if float(e["path_cd"])<=0:
@@ -546,7 +567,14 @@ func ai(e:Dictionary,dt:float)->void:
 		while not path.is_empty() and ep.distance_to(center(path[0]))<0.18:path.pop_front()
 		if path.is_empty():return
 		direction=ep.direction_to(center(path[0]))
-	e["pos"]=slide(ep,direction*float(def["speed"])*dt*(1.0-clampf(enemy_effect(e,"slow"),0,0.8)),0.2)
+	var separation:=Vector2.ZERO
+	for other in enemies:
+		if other==e or float(other["hp"])<=0:continue
+		var delta:=ep-Vector2(other["pos"])
+		if delta.length()>0.01 and delta.length()<0.8:separation+=delta.normalized()*(0.8-delta.length())
+	direction=(direction+separation).limit_length()
+	var destination:=slide(ep,direction*float(def["speed"])*dt*(1.0-clampf(enemy_effect(e,"slow"),0,0.8)),0.2)
+	if e["rank"]!="boss" or destination.distance_to(center(plan["boss"]))<=8.5:e["pos"]=destination
 
 func boss_patterns(e:Dictionary,dt:float)->void:
 	var ratio:float=float(e["hp"])/float(e["max_hp"])
@@ -575,6 +603,10 @@ func boss_patterns(e:Dictionary,dt:float)->void:
 func tick(dt:float,wish:Vector2,aim:Vector2,basic:bool,primary:bool,secondary:bool,dodge:bool)->void:
 	if outcome!="play":return
 	seconds+=dt
+	if primary:primary_buffer=0.15;input_aim=aim
+	if secondary:secondary_buffer=0.15;input_aim=aim
+	if dodge:dodge_buffer=0.12
+	if basic:attack_buffer=0.12
 	var p:Dictionary=rules["player"]
 	attack_cd=maxf(0,attack_cd-dt)
 	for id in skill_cds.keys():skill_cds[id]=maxf(0,float(skill_cds[id])-dt)
@@ -595,12 +627,13 @@ func tick(dt:float,wish:Vector2,aim:Vector2,basic:bool,primary:bool,secondary:bo
 	if mutator!="silence":mana=minf(max_mana,mana+1.6*dt)
 	hp=minf(max_hp,hp+0.5*dt)
 	var direction:=move_direction(wish)
-	if dodge and dodge_timer<=0 and stamina>=float(p["dodge_cost"]):
+	if dodge_buffer>0 and dodge_timer<=0 and stamina>=float(p["dodge_cost"]):
 		dodge_dir=direction if direction.length()>0.01 else facing
 		dodge_timer=float(p["dodge_recovery"])
 		immunity=float(p["immunity"])
 		stamina-=float(p["dodge_cost"])
 		run_dodges+=1
+		dodge_buffer=0
 		regen_pause=float(p["stamina_pause"])
 		windup=0
 	var moving_dodge:bool=dodge_timer>float(p["dodge_recovery"])-float(p["dodge_duration"])
@@ -612,15 +645,22 @@ func tick(dt:float,wish:Vector2,aim:Vector2,basic:bool,primary:bool,secondary:bo
 		windup-=dt
 		if windup<=0:melee(attack_dir,float(gear.get("range",1.9))+0.3,50,1,true)
 	var target:=enemy_by_id(target_id)
-	var auto:bool=not target.is_empty() and pos.distance_to(target["pos"])<=float(p["base_range"])
-	if (basic or auto) and attack_cd<=0 and dodge_timer<=0:
+	var auto:bool=not target.is_empty() and pos.distance_to(target["pos"])<=float(gear.get("range",1.4))
+	if (attack_buffer>0 or auto) and attack_cd<=0 and dodge_timer<=0 and primary_buffer<=0 and secondary_buffer<=0:
 		attack_dir=pos.direction_to(target["pos"] if auto else aim)
 		if attack_dir.length()<0.01:attack_dir=facing
 		stealth_timer=0
 		attack_cd=1.0/maxf(0.1,float(gear.get("aps",1.0))*(1.0+float(gear.get("ias",0))+buff_value("as")))
 		windup=attack_cd*0.55
-	if primary:cast(true,aim)
-	if secondary:cast(false,aim)
+		attack_buffer=0
+	if primary_buffer>0:
+		cast(true,input_aim)
+		if float(skill_cds.get(selected_skills[0],0))>0:primary_buffer=0
+	if secondary_buffer>0:
+		cast(false,input_aim)
+		if float(skill_cds.get(selected_skills[1],0))>0:secondary_buffer=0
+	primary_buffer=maxf(0,primary_buffer-dt);secondary_buffer=maxf(0,secondary_buffer-dt)
+	dodge_buffer=maxf(0,dodge_buffer-dt);attack_buffer=maxf(0,attack_buffer-dt)
 	for e in enemies.duplicate():ai(e,dt)
 	for i in range(warnings.size()-1,-1,-1):
 		if i>=warnings.size():continue
@@ -628,24 +668,29 @@ func tick(dt:float,wish:Vector2,aim:Vector2,basic:bool,primary:bool,secondary:bo
 		warning["left"]=float(warning["left"])-dt
 		if float(warning["left"])>0:continue
 		warnings.remove_at(i)
-		if enemy_by_id(int(warning["source"])).is_empty():continue
+		if not bool(warning.get("allow_dead",false)) and enemy_by_id(int(warning["source"])).is_empty():continue
 		var at:Vector2=warning["pos"]
 		var dir:Vector2=warning["direction"]
-		if warning["shape"]=="projectile":launch(at,dir,9,12,float(warning["damage"]),String(warning["type"]),false)
+		if warning["shape"]=="projectile":
+			if projectiles.size()<32:
+				launch(at,dir,9,12,float(warning["damage"]),String(warning["type"]),false)
+				projectiles.back()["source"]=warning["source"]
 		elif warning["shape"]=="line":
 			var relative:=pos-at
 			var along:float=relative.dot(dir)
-			if along>=0 and along<=4 and absf(relative.cross(dir))<=0.6:player_damage(float(warning["damage"]),String(warning["type"]),int(warning["source"]))
-		elif at.distance_to(pos)<=float(warning["radius"]):player_damage(float(warning["damage"]),String(warning["type"]),int(warning["source"]))
+			if along>=0 and along<=4 and absf(relative.cross(dir))<=0.6 and clear_line(at,pos):player_damage(float(warning["damage"]),String(warning["type"]),int(warning["source"]))
+		elif at.distance_to(pos)<=float(warning["radius"]) and clear_line(at,pos):player_damage(float(warning["damage"]),String(warning["type"]),int(warning["source"]))
+	if outcome!="play":return
 	for i in range(projectiles.size()-1,-1,-1):
-		if i>=projectiles.size():continue
 		var shot:Dictionary=projectiles[i]
-		var travel:float=float(shot["speed"])*dt
-		var at:Vector2=Vector2(shot["pos"])+Vector2(shot["direction"])*travel
-		shot["pos"]=at
-		shot["left"]=float(shot["left"])-travel
-		var remove:bool=float(shot["left"])<=0 or not valid_position(at,0.0)
-		if not remove:
+		var travel:float=minf(float(shot["left"]),float(shot["speed"])*dt)
+		var count:int=maxi(1,ceili(travel/0.18))
+		var remove:bool=not bool(shot["friendly"]) and floor_index==4 and objective_dead
+		for step in range(count):
+			if remove:break
+			var at:Vector2=Vector2(shot["pos"])+Vector2(shot["direction"])*(travel/float(count))
+			shot["pos"]=at
+			if not valid_position(at,0.0):remove=true;break
 			if bool(shot["friendly"]):
 				for e in enemies:
 					if float(e["hp"])>0 and at.distance_to(e["pos"])<0.6 and not shot.get("hits",[]).has(e["id"]):
@@ -659,9 +704,11 @@ func tick(dt:float,wish:Vector2,aim:Vector2,basic:bool,primary:bool,secondary:bo
 							remove=true
 						break
 			elif at.distance_to(pos)<0.55:
-				player_damage(float(shot["damage"]),String(shot["type"]))
+				player_damage(float(shot["damage"]),String(shot["type"]),int(shot.get("source",-1)))
 				remove=true
-		if remove and i<projectiles.size():projectiles.remove_at(i)
+		shot["left"]=float(shot["left"])-travel
+		if remove or float(shot["left"])<=0:projectiles.remove_at(i)
+		if outcome!="play":return
 	for i in range(zones.size()-1,-1,-1):
 		var zone:Dictionary=zones[i]
 		zone["life"]=float(zone["life"])-dt
@@ -672,7 +719,7 @@ func tick(dt:float,wish:Vector2,aim:Vector2,basic:bool,primary:bool,secondary:bo
 		if float(zone["tick"])<=0:
 			zone["tick"]=float(zone.get("period",0.5))
 			for e in enemies:
-				if float(e["hp"])>0 and Vector2(zone["pos"]).distance_to(e["pos"])<=float(zone["radius"]):
+				if float(e["hp"])>0 and Vector2(zone["pos"]).distance_to(e["pos"])<=float(zone["radius"]) and clear_line(zone["pos"],e["pos"]):
 					if zone.has("skill"):skill_hit(e,zone["skill"],float(zone["damage"]),String(zone["type"]))
 					else:hit_enemy(e,float(zone["damage"]),"fire",false)
 	collect_nearby()
@@ -690,6 +737,8 @@ func collect_nearby()->void:
 
 func reveal_nearby()->void:
 	var t:=tile_of(pos)
+	if t==last_revealed:return
+	last_revealed=t
 	for y in range(t.y-4,t.y+5):
 		for x in range(t.x-4,t.x+5):
 			var p:=Vector2i(x,y)
@@ -835,7 +884,9 @@ func interact()->void:
 		gold=floori(gold*0.9)
 		var used:bool=shrine_used
 		var opened:bool=chest_opened
+		var pending:Array[Dictionary]=drops.duplicate(true)
 		load_floor(floor_index)
+		drops.assign(pending)
 		shrine_used=used;chest_opened=opened
 		return
 	if outcome!="play":return
@@ -853,6 +904,7 @@ func interact()->void:
 	if not objective_dead or pos.distance_to(center(plan["boss"]))>2:return
 	if floor_index<4:
 		protected_gold+=gold;gold=0
+		layout_version=2
 		vow=false
 		load_floor(floor_index+1)
 	else:
@@ -895,7 +947,7 @@ func snapshot()->Dictionary:
 		var row:Dictionary=d.duplicate(true)
 		row["pos"]=pack_point(d["pos"])
 		stored_drops.append(row)
-	return {"rewarded":rewarded.duplicate(),"discovered":discovered.duplicate(),"floor_kills":floor_kills,"chest_opened":chest_opened,"attribute_points":attribute_points,"run_damage":run_damage,"run_potions":run_potions,"run_dodges":run_dodges,"equipment":equipment.duplicate(true),"ranks":ranks.duplicate(),"selected_skills":selected_skills.duplicate(),"allocated":allocated.duplicate(),"shrine_used":shrine_used,"shrine_bonus":shrine_bonus,"shrine_slow":shrine_slow,"protected_gold":protected_gold,"bell_hits":bell_hits,"version":1,"class":class_id,"seed":str(seed_value),"rng":str(rng.state),"floor":floor_index,"pos":pack_point(pos),"hp":hp,"max_hp":max_hp,"mana":mana,"max_mana":max_mana,"stamina":stamina,"armor":armor,"ar":attack_rating,"gold":gold,"level":level,"xp":xp,"skill_points":skill_points,"primary_rank":primary_rank,"secondary_rank":secondary_rank,"potions":potions.duplicate(),"inventory":inventory.duplicate(true),"weapon_power":weapon_power,"weapon_name":weapon_name,"enemies":stored_enemies,"drops":stored_drops,"next_id":next_id,"objective_dead":objective_dead,"boss_engaged":boss_engaged,"vow":vow,"deaths":deaths,"kills":kills,"seconds":seconds,"lore_seen":lore_seen.duplicate(),"outcome":outcome}
+	return {"layout_version":layout_version,"rewarded":rewarded.duplicate(),"discovered":discovered.duplicate(),"floor_kills":floor_kills,"chest_opened":chest_opened,"attribute_points":attribute_points,"run_damage":run_damage,"run_potions":run_potions,"run_dodges":run_dodges,"equipment":equipment.duplicate(true),"ranks":ranks.duplicate(),"selected_skills":selected_skills.duplicate(),"allocated":allocated.duplicate(),"shrine_used":shrine_used,"shrine_bonus":shrine_bonus,"shrine_slow":shrine_slow,"protected_gold":protected_gold,"bell_hits":bell_hits,"version":1,"class":class_id,"seed":str(seed_value),"rng":str(rng.state),"floor":floor_index,"pos":pack_point(pos),"hp":hp,"max_hp":max_hp,"mana":mana,"max_mana":max_mana,"stamina":stamina,"armor":armor,"ar":attack_rating,"gold":gold,"level":level,"xp":xp,"skill_points":skill_points,"primary_rank":primary_rank,"secondary_rank":secondary_rank,"potions":potions.duplicate(),"inventory":inventory.duplicate(true),"weapon_power":weapon_power,"weapon_name":weapon_name,"enemies":stored_enemies,"drops":stored_drops,"next_id":next_id,"objective_dead":objective_dead,"boss_engaged":boss_engaged,"vow":vow,"deaths":deaths,"kills":kills,"seconds":seconds,"lore_seen":lore_seen.duplicate(),"outcome":outcome}
 
 func restore(saved:Dictionary)->bool:
 	if int(saved.get("version",0))!=1 or saved.get("class","")!=class_id or str(saved.get("seed",""))!=str(seed_value):return false
@@ -940,6 +992,8 @@ func restore(saved:Dictionary)->bool:
 		selected_skills=saved["selected_skills"].duplicate()
 		for item in saved["inventory"]:
 			if item.has("baseId") and not Catalog.valid_item(catalog,item):return false
+	layout_version=int(saved.get("layout_version",1 if not saved.has("rewarded") else 2))
+	if layout_version not in [1,2]:return false
 	load_floor(index)
 	pos=unpack_point(saved["pos"])
 	if not valid_position(pos):pos=center(plan["start"])
