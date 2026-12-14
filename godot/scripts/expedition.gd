@@ -38,6 +38,9 @@ var transfer:AcceptDialog
 var pause_panel:PanelContainer
 var paused_run:bool=false
 var was_hidden:bool=false
+var toolbar:Container
+var skills_scroll:ScrollContainer
+var inventory_scroll:ScrollContainer
 var presentation:Dictionary={}
 var settings_panel:PanelContainer
 var camera_impulse:float=0.0
@@ -151,6 +154,7 @@ func _ready()->void:
 	status.position=Vector2(24,126)
 	ui.add_child(status)
 	var actions:Container=HFlowContainer.new() if WebHost.is_web() else HBoxContainer.new()
+	toolbar=actions
 	actions.position=Vector2(24,200)
 	if WebHost.is_web():actions.size.x=1200
 	ui.add_child(actions)
@@ -163,7 +167,7 @@ func _ready()->void:
 	skills_panel=PanelContainer.new()
 	skills_panel.position=Vector2(24,245)
 	ui.add_child(skills_panel)
-	var scroll:=ScrollContainer.new()
+	var scroll:=ScrollContainer.new();skills_scroll=scroll
 	scroll.custom_minimum_size=Vector2(550,340)
 	skills_panel.add_child(scroll)
 	skill_list=VBoxContainer.new()
@@ -172,7 +176,7 @@ func _ready()->void:
 	bag_panel=PanelContainer.new()
 	bag_panel.position=Vector2(24,245)
 	ui.add_child(bag_panel)
-	var bag_scroll:=ScrollContainer.new()
+	var bag_scroll:=ScrollContainer.new();inventory_scroll=bag_scroll
 	bag_scroll.custom_minimum_size=Vector2(660,500)
 	bag_panel.add_child(bag_scroll)
 	bag_list=VBoxContainer.new()
@@ -195,7 +199,8 @@ func _ready()->void:
 	build_settings(ui)
 	build_pause(ui)
 	if WebHost.is_web():
-		for panel in [skills_panel,bag_panel,journal_panel,settings_panel,pause_panel]:panel.position.y=300
+		layout_web_ui()
+		get_window().size_changed.connect(layout_web_ui)
 		if WebHost.touch_available():
 			touch_controls=preload("res://scripts/touch_controls.gd").new();ui.add_child(touch_controls)
 	if Game.resume_requested:
@@ -210,6 +215,39 @@ func _ready()->void:
 				if arg.begins_with("--benchmark-tier="):
 					sim.load_extension();sim.challenge_tier=clampi(int(arg.trim_prefix("--benchmark-tier=")),1,20);sim.load_floor(8);rebuild_floor()
 		benchmark_driver=preload("res://scripts/benchmark_driver.gd").new();add_child(benchmark_driver)
+
+func layout_web_ui()->void:
+	if not is_instance_valid(toolbar):return
+	WebHost.configure_window(get_window())
+	var size:Vector2=get_viewport().get_visible_rect().size
+	var portrait:bool=get_window().size.y>get_window().size.x
+	var touch:bool=WebHost.touch_available()
+	hud.add_theme_font_size_override("font_size",26 if portrait else 22)
+	status.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+	status.size.x=maxf(320,size.x-48)
+	status.add_theme_font_size_override("font_size",22 if portrait else 16)
+	toolbar.position.y=260 if portrait else 200
+	toolbar.size.x=maxf(480,size.x-48)
+	for node in toolbar.get_children():
+		if node is Button:
+			node.custom_minimum_size.y=64 if portrait and touch else 48 if touch else 0
+			node.add_theme_font_size_override("font_size",22 if portrait else 16)
+	# Sorting the flow container is deferred; size the panels after its minimum is known.
+	call_deferred("layout_web_panels")
+
+func layout_web_panels()->void:
+	if not is_instance_valid(toolbar):return
+	var size:Vector2=get_viewport().get_visible_rect().size
+	var y:float=toolbar.position.y+maxf(toolbar.get_combined_minimum_size().y,toolbar.size.y)+16
+	var available:float=maxf(150,size.y-y-16)
+	for panel in [skills_panel,bag_panel,journal_panel,settings_panel,pause_panel]:
+		panel.position.y=y
+		panel.position.x=16
+	skills_scroll.custom_minimum_size=Vector2(minf(550,size.x-48),minf(340,available))
+	inventory_scroll.custom_minimum_size=Vector2(minf(660,size.x-48),minf(500,available))
+	journal_text.custom_minimum_size=Vector2(minf(740,size.x-48),minf(500,available))
+	map_panel.size=Vector2.ONE*minf(480,minf(size.x-48,available))
+	map_panel.position=Vector2(size.x-map_panel.size.x-16,y)
 
 func apply_presentation()->void:
 	Presentation.apply(get_viewport(),presentation)
@@ -238,6 +276,7 @@ func build_pause(parent:Node)->void:
 	var hint:=Label.new();hint.text="Le combat est suspendu. Sauve ou transfère ta partie avant de quitter.";hint.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;layout.add_child(hint)
 	for pair in [["Reprendre","resume"],["Exporter la sauvegarde","transfer"],["Sauver et retourner au titre","title"]]:
 		var button:=Button.new();button.text=pair[0];layout.add_child(button);button.pressed.connect(menu_action.bind(pair[1]))
+		if WebHost.qa_enabled():web_qa_buttons[pair[1]]=button
 	pause_panel.hide()
 
 func set_run_paused(value:bool)->void:
@@ -263,7 +302,7 @@ func menu_action(action:String)->void:
 		"resume":set_run_paused(false)
 		"transfer":open_transfer()
 		"title":
-			if sim.outcome!="dead":save_run(false)
+			if sim.outcome!="dead" and not save_run():return
 			get_tree().change_scene_to_file("res://scenes/town.tscn")
 		"settings":
 			settings_panel.visible=not settings_panel.visible
@@ -665,7 +704,7 @@ func _physics_process(delta:float)->void:
 			web_qa_clock=0.0
 			var controls:Dictionary={}
 			for key in web_qa_buttons:controls[key]=WebHost.normalized_center(web_qa_buttons[key])
-			WebHost.qa_report({"scene":"expedition","class":sim.class_id,"floor":sim.floor_index,"position":[sim.pos.x,sim.pos.y],"stamina":sim.stamina,"primary_cd":sim.primary_cd,"dodges":sim.run_dodges,"message":sim.message,"buttons":controls,"touch":touch_controls.qa_positions() if touch_controls!=null else {}})
+			WebHost.qa_report({"scene":"expedition","class":sim.class_id,"floor":sim.floor_index,"position":[sim.pos.x,sim.pos.y],"stamina":sim.stamina,"primary_cd":sim.primary_cd,"dodges":sim.run_dodges,"message":sim.message,"paused":paused_run,"seconds":sim.seconds,"transfer_open":is_instance_valid(transfer),"transfer_length":transfer.editor.text.length() if is_instance_valid(transfer) and is_instance_valid(transfer.editor) else 0,"persistent":WebHost.persistent_storage(),"buttons":controls,"touch":touch_controls.qa_positions() if touch_controls!=null else {}})
 	if benchmark_driver!=null:
 		benchmark_driver.step(sim,delta)
 		if visual_floor!=sim.floor_index:rebuild_floor()
@@ -725,12 +764,13 @@ func _unhandled_input(event:InputEvent)->void:
 	if benchmark_driver!=null or paused_run or is_instance_valid(transfer) or skills_panel.visible or bag_panel.visible or journal_panel.visible or settings_panel.visible:return
 	if event is InputEventMouseButton and event.pressed and event.button_index==MOUSE_BUTTON_LEFT:sim.set_click(cursor())
 
-func save_run(notify:bool=true)->void:
-	if sim.outcome=="dead":return
+func save_run(notify:bool=true)->bool:
+	if sim.outcome=="dead":return false
 	var ok:bool=SaveManager.write_slot(sim.snapshot())
 	if notify:
 		sim.message="Sauvegarde native écrite — emplacement %d."%(SaveManager.active_slot+1) if ok else "Sauvegarde impossible."
 		if ok and not WebHost.persistent_storage():sim.message+=" Stockage temporaire : exporte le code."
+	return ok
 
 func load_run()->void:
 	var candidates:Array[Dictionary]=SaveManager.read_candidates()

@@ -8,7 +8,9 @@ static func touch_available()->bool:
 	var nav=JavaScriptBridge.get_interface("navigator")
 	return nav!=null and int(nav.maxTouchPoints)>0
 static func configure_window(window:Window)->void:
-	if is_web():window.content_scale_size=Vector2i(1280,720)
+	if is_web():
+		var target:=Vector2i(960,1280) if window.size.y>window.size.x else Vector2i(1280,720)
+		if window.content_scale_size!=target:window.content_scale_size=target
 static func hidden()->bool:
 	if not is_web():return false
 	var doc=JavaScriptBridge.get_interface("document")

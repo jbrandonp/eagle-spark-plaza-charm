@@ -2,7 +2,7 @@ extends Node2D
 ## Multitouch controls use Godot's own input actions; no simulated combat path.
 const Host=preload("res://scripts/web_host.gd")
 const W:float=116
-const H:float=76
+const H:float=84
 var buttons:Dictionary={}
 var labels:Dictionary={}
 var actions:Dictionary={"up":"move_forward","down":"move_back","left":"move_left","right":"move_right","attack":"touch_basic","primary":"touch_primary","secondary":"touch_secondary","dodge":"dodge","interact":"interact","hp":"potion_1","mana":"potion_2"}

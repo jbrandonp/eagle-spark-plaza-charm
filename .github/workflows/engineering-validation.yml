@@ -107,7 +107,7 @@ jobs:
       - name: Native first endgame tier action-only matrix
         run: timeout 240s godot --headless --path godot --script res://tests/playthrough.gd -- --challenge
       - name: Native fourth act and Vigile action-only matrix
-        run: timeout 240s godot --headless --path godot --script res://tests/playthrough.gd -- --epilogue --class=vigile --seed=12
+        run: timeout 240s godot --headless --path godot --script res://tests/playthrough.gd -- --epilogue --safe --strict --seed=12
       - run: godot --headless --path godot res://tools/content_editor.tscn --quit-after 3
       - name: Software-rendered native scene smoke
         run: |

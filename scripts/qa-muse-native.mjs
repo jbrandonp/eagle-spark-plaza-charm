@@ -10,20 +10,21 @@ async function pos(page){return page.evaluate(()=>window.__sotaNative)}
 async function touchHold(page,context,point,ms=200){const box=await page.locator("canvas").boundingBox();assert.ok(box);const c=await context.newCDPSession(page);await c.send("Input.dispatchTouchEvent",{type:"touchStart",touchPoints:[{x:box.x+point[0]*box.width,y:box.y+point[1]*box.height,id:1}]});await page.waitForTimeout(ms);await c.send("Input.dispatchTouchEvent",{type:"touchEnd",touchPoints:[]});await c.detach()}
 async function button(page,context,point,mobile){if(mobile)return touchHold(page,context,point);const box=await page.locator("canvas").boundingBox();await page.mouse.click(box.x+point[0]*box.width,box.y+point[1]*box.height)}
 try{
- for(const [name,viewport,mobile] of [["desktop",{width:1280,height:720},false],["mobile-landscape",{width:844,height:390},true]]){
+ for(const [name,viewport,mobile] of [["desktop",{width:1280,height:720},false],["mobile-landscape",{width:844,height:390},true],["mobile-portrait",{width:390,height:844},true]]){
   const context=await browser.newContext({viewport,isMobile:mobile,hasTouch:mobile,deviceScaleFactor:1})
-  const page=await context.newPage();const errors=[]
+  const page=await context.newPage();const errors=[],external=[]
+  await context.route("**/*",route=>{const u=route.request().url();if(!u.startsWith(url)&&!u.startsWith("blob:")&&!u.startsWith("data:")){external.push(u);return route.abort()}return route.continue()})
   page.on("pageerror",e=>errors.push(e.message))
   page.on("console",m=>{if(m.text().includes("SCRIPT ERROR"))errors.push(m.text());if(m.type()==="error")console.error(name,m.text())})
   await page.goto(url+"?qa_native=1",{waitUntil:"domcontentloaded"})
   await page.waitForFunction(()=>window.__sotaNative?.scene==="town",undefined,{timeout:120000})
   await page.screenshot({path:out+"/"+name+"-town.png"})
   const box=await page.locator("canvas").boundingBox();assert.ok(box)
-  const [x,y]=(await pos(page)).new_game
-  if(mobile)await page.touchscreen.tap(box.x+x*box.width,box.y+y*box.height)
-  else {await page.locator("canvas").click({position:{x:box.width*.95,y:box.height*.95}});await page.keyboard.press("n")}
+  const initial=await pos(page);const selected=name==="mobile-portrait"?"vigile":"ashen"
+  await button(page,context,initial.classes[selected],mobile)
+  await button(page,context,initial.new_game,mobile)
   await page.waitForFunction(()=>window.__sotaNative?.scene==="expedition",undefined,{timeout:30000})
-  const a=await pos(page);assert.equal(a.floor,1)
+  const a=await pos(page);assert.equal(a.floor,1);assert.equal(a.class,selected)
   if(mobile){
    assert.ok(a.touch.right,"native touchscreen controls missing")
    const b=await page.locator("canvas").boundingBox()
@@ -42,9 +43,24 @@ try{
   await page.waitForFunction(()=>window.__sotaNative.primary_cd>0,undefined,{timeout:10000})
   await button(page,context,b.buttons.save,mobile)
   await page.waitForFunction(()=>window.__sotaNative.message.includes("Sauvegarde native écrite"),undefined,{timeout:10000})
-  assert.deepEqual(errors,[],name+" script errors")
+  await button(page,context,(await pos(page)).buttons.pause,mobile)
+  await page.waitForFunction(()=>window.__sotaNative.paused===true)
+  const paused=await pos(page);await page.waitForTimeout(600)
+  assert.equal((await pos(page)).seconds,paused.seconds,"simulation paused")
+  await button(page,context,paused.buttons.transfer,mobile)
+  await page.waitForFunction(()=>window.__sotaNative.transfer_open&&window.__sotaNative.transfer_length>100)
+  await page.screenshot({path:out+"/"+name+"-transfer.png"})
+  await page.keyboard.press("Escape")
+  await page.waitForFunction(()=>!window.__sotaNative.transfer_open)
+  if(!(await pos(page)).paused){await button(page,context,(await pos(page)).buttons.pause,mobile);await page.waitForFunction(()=>window.__sotaNative.paused)}
+  await button(page,context,(await pos(page)).buttons.title,mobile)
+  await page.waitForFunction(()=>window.__sotaNative.scene==="town"&&window.__sotaNative.resume_available)
+  await button(page,context,(await pos(page)).resume,mobile)
+  await page.waitForFunction(()=>window.__sotaNative.scene==="expedition")
+  assert.equal((await pos(page)).class,selected)
+  assert.deepEqual(errors,[],name+" script errors");assert.deepEqual(external,[],name+" external requests")
   await page.screenshot({path:out+"/"+name+"-expedition.png"})
-  rows.push({name,boot:true,expedition:true,movement:true,dodge:true,skill:true,save:true,touch:mobile})
+  rows.push({name,boot:true,expedition:true,movement:true,dodge:true,skill:true,save:true,pause:true,transfer:true,resume:true,externalRequests:external.length,touch:mobile})
   await context.close()
  }
  writeFileSync(out+"/report.json",JSON.stringify({passed:true,rows,note:"Software-rendered browser; not physical devices or Muse."},null,2))

@@ -34,6 +34,7 @@ func configure(code:String,allow_import:bool)->void:
 	feedback=Label.new();feedback.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;content.add_child(feedback)
 	close_requested.connect(queue_free)
 	confirmed.connect(queue_free)
+	canceled.connect(queue_free)
 	popup_centered(Vector2i(530,430))
 func import_code()->void:
 	if not can_import:return

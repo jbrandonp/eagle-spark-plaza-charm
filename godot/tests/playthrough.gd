@@ -63,8 +63,8 @@ func attempt(selected:String,seed_value:int,vow:bool,extended:bool=false,build_i
 	var desired:Array=[]
 	var preferred_bar:Array=[]
 	if build_index>=0:
-		var trees:Array={"ashen":["Entaille","Rempart","Cri"],"lector":["Sceau","Ruine","Maléfice"],"nightwire":["Lame","Trait","Alchimie"]}[selected]
-		preferred_bar={"ashen":[["ashen_cleave","ashen_execute"],["ashen_cleave","ashen_posture"],["ashen_shatter","ashen_hunt"]],"lector":[["lector_bolt","lector_name"],["lector_ember","lector_frost"],["lector_mark","lector_erase"]],"nightwire":[["night_cut","night_backstab"],["night_knife","night_fan"],["night_vial","night_oil"]]}[selected][build_index]
+		var trees:Array={"ashen":["Entaille","Rempart","Cri"],"lector":["Sceau","Ruine","Maléfice"],"nightwire":["Lame","Trait","Alchimie"],"vigile":["Bastion","Lanterne","Verdict"]}[selected]
+		preferred_bar={"ashen":[["ashen_cleave","ashen_execute"],["ashen_cleave","ashen_posture"],["ashen_shatter","ashen_hunt"]],"lector":[["lector_bolt","lector_name"],["lector_ember","lector_frost"],["lector_mark","lector_erase"]],"nightwire":[["night_cut","night_backstab"],["night_knife","night_fan"],["night_vial","night_oil"]],"vigile":[["vigile_rebuke","vigile_aegis"],["vigile_lantern","vigile_seal"],["vigile_verdict","vigile_sentence"]]}[selected][build_index]
 		for skill in sim.catalog["skills"]:
 			if skill["classId"]==selected and skill["tree"]==trees[build_index]:desired.append(skill["id"])
 	for i in range(90000+challenge_goal*45000 if challenge_goal>0 else 90000 if epilogue else 60000 if extended else 27000):
@@ -84,7 +84,7 @@ func attempt(selected:String,seed_value:int,vow:bool,extended:bool=false,build_i
 		if previous_floor!=sim.floor_index:
 			previous_floor=sim.floor_index;sim.vow=vow
 			if build_index>=0 and sim.level>=7:
-				var path_id:String={"ashen":["bourreau","sentinelle","heraut"],"lector":["incendiaire","architecte","anatheme"],"nightwire":["duelliste","aiguille","distillateur"]}[selected][build_index]
+				var path_id:String={"ashen":["bourreau","sentinelle","heraut"],"lector":["incendiaire","architecte","anatheme"],"nightwire":["duelliste","aiguille","distillateur"],"vigile":["vigile_bastion","vigile_lumiere","vigile_juge"]}[selected][build_index]
 				sim.choose_specialization(path_id)
 			for p in range(2):
 				for j in range(2):sim.buy_potion(p)
@@ -165,7 +165,7 @@ func run_matrix()->void:
 	for selected in (["ashen","lector","nightwire","vigile"] if epilogue or only_class=="vigile" else ["ashen","lector","nightwire"]):
 		if only_class!="" and selected!=only_class:continue
 		for seed_value in seeds:
-			for vow in ([false] if builds or challenge else [false,true]):
+			for vow in ([false] if builds or challenge or args.has("--safe") else [false,true]):
 				for build in ([only_build] if only_build>=0 else [0,1,2] if builds else [-1]):
 					var row:=attempt(selected,seed_value,vow,extended,build,goal,epilogue)
 					rows.append(row)

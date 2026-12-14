@@ -15,6 +15,9 @@ var resume_button:Button
 var overwrite:ConfirmationDialog
 var transfer:AcceptDialog
 var menu_panel:PanelContainer
+var class_buttons:Dictionary={}
+var new_button:Button
+var menu_layout:VBoxContainer
 
 func _ready() -> void:
 	WebHost.configure_window(get_window())
@@ -69,11 +72,12 @@ func _ready() -> void:
 	var panel:=PanelContainer.new();panel.position=Vector2(45,30);panel.custom_minimum_size=Vector2(465,340);ui.add_child(panel)
 	menu_panel=panel
 	var menu:=VBoxContainer.new();menu.add_theme_constant_override("separation",10);panel.add_child(menu)
+	menu_layout=menu
 	var title:=Label.new();title.text="SHADOWS OF THE ABYSS";title.add_theme_font_size_override("font_size",32);menu.add_child(title)
 	var subtitle:=Label.new();subtitle.text="VEYRE • LES REGISTRES DES MORTS";subtitle.modulate=Color("#d4af75");menu.add_child(subtitle)
 	class_label=Label.new();menu.add_child(class_label);select_class(String(Game.class_id))
 	for pair in [["ashen","Cendrier — force et rempart"],["lector","Liseuse — sceaux et maléfices"],["nightwire","Fil-de-nuit — lame et alchimie"],["vigile","Vigile — masse et givre"]]:
-		var button:=Button.new();button.text=pair[1];button.pressed.connect(select_class.bind(pair[0]));menu.add_child(button)
+		var button:=Button.new();button.text=pair[1];button.pressed.connect(select_class.bind(pair[0]));menu.add_child(button);class_buttons[pair[0]]=button
 	slots=OptionButton.new();menu.add_child(slots)
 	for index in range(SaveManager.SLOT_COUNT):
 		var slot:Dictionary=SaveManager.slot_summary(index)
@@ -81,7 +85,7 @@ func _ready() -> void:
 		slots.add_item("Emplacement %d — %s"%[index+1,summary])
 	slots.select(SaveManager.active_slot);slots.item_selected.connect(select_slot)
 	seed_field=LineEdit.new();seed_field.placeholder_text="Graine facultative (laisser vide = aléatoire)";menu.add_child(seed_field)
-	var new_game:=Button.new();new_game.text="Nouvelle expédition";new_game.pressed.connect(new_run);menu.add_child(new_game)
+	var new_game:=Button.new();new_game.text="Nouvelle expédition";new_game.pressed.connect(new_run);menu.add_child(new_game);new_button=new_game
 	resume_button=Button.new();resume_button.text="Reprendre la sauvegarde";resume_button.disabled=SaveManager.read_slot().is_empty();resume_button.pressed.connect(resume_run);menu.add_child(resume_button)
 	overwrite=ConfirmationDialog.new();overwrite.title="Remplacer cette expédition ?";overwrite.dialog_text="La nouvelle partie remplacera l’emplacement sélectionné lors de sa sauvegarde.";overwrite.confirmed.connect(confirm_new_run);ui.add_child(overwrite)
 	var transfer_button:=Button.new();transfer_button.text="Importer / exporter une sauvegarde";transfer_button.pressed.connect(open_transfer);menu.add_child(transfer_button)
@@ -90,9 +94,29 @@ func _ready() -> void:
 		var notice:=Label.new();notice.text="Mode paysage recommandé. Exporte ta sauvegarde avant de changer d’appareil.";notice.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;notice.custom_minimum_size.x=420;menu.add_child(notice)
 	var quit_button:=Button.new();quit_button.text="Quitter";quit_button.pressed.connect(func():get_tree().quit());menu.add_child(quit_button)
 	quit_button.visible=not WebHost.is_web()
+	if WebHost.is_web():
+		layout_web_menu()
+		get_window().size_changed.connect(layout_web_menu)
 	if WebHost.qa_enabled():
 		await get_tree().process_frame
-		WebHost.qa_report({"scene":"town","new_game":WebHost.normalized_center(new_game)})
+		await get_tree().process_frame
+		var choices:Dictionary={}
+		for id in class_buttons:choices[id]=WebHost.normalized_center(class_buttons[id])
+		WebHost.qa_report({"scene":"town","new_game":WebHost.normalized_center(new_game),"resume":WebHost.normalized_center(resume_button),"resume_available":not resume_button.disabled,"classes":choices})
+
+func layout_web_menu()->void:
+	if not is_instance_valid(menu_panel):return
+	WebHost.configure_window(get_window())
+	var size:Vector2=get_viewport().get_visible_rect().size
+	var portrait:bool=get_window().size.y>get_window().size.x
+	menu_panel.custom_minimum_size.x=minf(size.x-32,760 if portrait else 465)
+	menu_panel.position=Vector2((size.x-menu_panel.custom_minimum_size.x)*0.5 if portrait else 30,16)
+	menu_layout.add_theme_constant_override("separation",5 if not portrait else 10)
+	if WebHost.touch_available():
+		for node in menu_layout.get_children():
+			if node is Button or node is OptionButton or node is LineEdit:
+				node.custom_minimum_size.y=64 if portrait else 40
+				node.add_theme_font_size_override("font_size",26 if portrait else 18)
 
 func select_class(id:String)->void:
 	Game.class_id=StringName(id)

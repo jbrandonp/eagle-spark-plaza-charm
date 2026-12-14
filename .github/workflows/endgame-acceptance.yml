@@ -10,6 +10,9 @@ on:
       - '.github/workflows/endgame-acceptance.yml'
 permissions:
   contents: read
+concurrency:
+  group: endgame-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
   endgame:
     runs-on: ubuntu-latest
@@ -18,7 +21,7 @@ jobs:
       fail-fast: false
       max-parallel: 6
       matrix:
-        class: [ashen, lector, nightwire]
+        class: [ashen, lector, nightwire, vigile]
         build: [0, 1, 2]
         seed: [12, 99]
     steps:

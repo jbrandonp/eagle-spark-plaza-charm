@@ -1,6 +1,6 @@
 extends Control
 ## Internal content workbench, run from Godot editor (F6), never exported.
-const SOURCES={"Compétences":["catalog","skills"],"Bases d’équipement":["catalog","bases"],"Affixes":["catalog","affixes"],"Objets uniques":["catalog","uniques"],"Ennemis Acte I":["campaign","enemies"],"Étages Acte I":["floors",""],"Quêtes Acte I":["story","chapters"],"Fragments Acte I":["lore",""],"Ennemis II–III":["expansion","enemies"],"Étages II–III":["expansion","floors"],"Quêtes II–III":["expansion","chapters"],"Fragments II–III":["expansion","lore"],"Spécialisations":["crafting","specializations"]}
+const SOURCES={"Compétences":["catalog","skills"],"Bases d’équipement":["catalog","bases"],"Affixes":["catalog","affixes"],"Objets uniques":["catalog","uniques"],"Ennemis Acte I":["campaign","enemies"],"Étages Acte I":["floors",""],"Quêtes Acte I":["story","chapters"],"Fragments Acte I":["lore",""],"Ennemis II–III":["expansion","enemies"],"Étages II–III":["expansion","floors"],"Quêtes II–III":["expansion","chapters"],"Fragments II–III":["expansion","lore"],"Spécialisations":["crafting","specializations"],"Compétences Vigile":["native_classes","skills"],"Ennemis IV":["epilogue","enemies"],"Étages IV":["epilogue","floors"],"Quêtes IV":["epilogue","chapters"],"Fragments IV":["epilogue","lore"]}
 var select:OptionButton
 var rows:ItemList
 var edit:TextEdit
