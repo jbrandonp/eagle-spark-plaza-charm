@@ -20,6 +20,7 @@ jobs:
           cache: npm
       - run: npm ci
         id: deps
+      - run: node scripts/native-content.mjs --check
       - run: npm run test:game
         if: steps.deps.outcome == 'success'
       - run: npm test
@@ -80,11 +81,21 @@ jobs:
       - run: godot --headless --path godot res://scenes/dungeon_lab.tscn --quit-after 3
       - run: godot --headless --path godot res://scenes/expedition.tscn --quit-after 3
 
+      - name: Native balance sampling
+        run: godot --headless --path godot --script res://tools/balance_report.gd
       - name: Native action-only playtest matrix
         run: godot --headless --path godot --script res://tests/playthrough.gd
+      - name: Software-rendered native scene smoke
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y xvfb libgl1-mesa-dri
+          LIBGL_ALWAYS_SOFTWARE=1 xvfb-run -a godot --rendering-method gl_compatibility --path godot --resolution 1280x720 --script res://tests/visual.gd
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: abyss-native-qa
-          path: qa-artifacts/godot-playtests.json
+          path: |
+            qa-artifacts/godot-playtests.json
+            qa-artifacts/godot-balance.json
+            qa-artifacts/native-screens/
           if-no-files-found: warn
