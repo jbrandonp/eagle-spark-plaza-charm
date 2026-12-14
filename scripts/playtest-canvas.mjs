@@ -132,7 +132,7 @@ function attempt(cls,seed){
   W.step(w,dt)
   if(ticks%30===0){const now={x:p.x,z:p.z};if(distance(now,lastPosition)<.1)stuck++;else stuck=0;lastPosition=now;if(stuck>30){enemy=null;destination=null;stuck=0}}
  }
- return {class:cls,seed,goal,outcome:reason,floor:w.floorIndex,maxFloor,highestTier:w.highestChallenge,level:w.player.level,kills:w.metrics.kills,deaths:w.metrics.deaths,dodges:w.metrics.dodges,seconds:w.metrics.activeSeconds,cpuSeconds:(performance.now()-began)/1000,minHpRatio:minHp,saveRounds,floorsVisited:floors.size,tierResults,position:[w.player.x,w.player.z],lastLog:w.log,remaining:w.actors.filter(a=>!a.dead).map(a=>({id:a.id,hp:a.hp})).slice(0,12),ticks}
+ return {class:cls,seed,goal,outcome:reason,floor:w.floorIndex,maxFloor,highestTier:w.highestChallenge,level:w.player.level,kills:w.metrics.kills,deaths:w.metrics.deaths,dodges:w.metrics.dodges,seconds:w.metrics.activeSeconds,cpuSeconds:(performance.now()-began)/1000,minHpRatio:minHp,saveRounds,floorsVisited:floors.size,tierResults,position:[w.player.x,w.player.z],lastLog:w.log,objectiveDead:w.objectiveDead,target:w.targetId,destination:w.dest,remaining:w.actors.filter(a=>!a.dead).map(a=>({id:a.id,hp:a.hp,x:a.x,z:a.z})).slice(0,12),ticks}
 }
 try{
  const rows=[]

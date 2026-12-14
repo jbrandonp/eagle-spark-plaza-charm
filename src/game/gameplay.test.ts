@@ -107,3 +107,18 @@ test("lore discovery is optional, unique and survives a save",()=>{
  restored.overlay="none";interact(restored)
  assert.equal(restored.loreSeen.length,1)
 })
+
+test("click movement follows a right-angle corridor instead of wedging at the inside corner",()=>{
+ const w=createWorld("ashen",12)
+ w.mapW=7;w.mapH=7;w.tiles=new Uint8Array(49);w.revealed=new Uint8Array(49)
+ for(const [x,z] of [[1,1],[2,1],[3,1],[3,2],[3,3],[4,3],[5,3]])w.tiles[z*7+x]=1
+ w.player.x=3;w.player.z=3;w.dest={x:11,z:7}
+ for(let i=0;i<900;i++)step(w,1/60)
+ assert.ok(Math.hypot(w.player.x-11,w.player.z-7)<.3,JSON.stringify([w.player.x,w.player.z]))
+})
+test("an uncollectable potion does not block the exit interaction",()=>{
+ const w=createWorld("ashen",12,true);enterFloor(w,1);w.actors=[];w.objectiveDead=true;w.player.x=w.stairs.x;w.player.z=w.stairs.z
+ w.chests=[];w.shrine=null;w.cracked=null;w.loreNodes=[];w.drops=[{id:"pot",x:w.player.x,z:w.player.z,item:makeStarter("potion_hp"),gold:0}]
+ assert.deepEqual(w.player.potions,["hp","mana"]);interact(w)
+ assert.equal(w.overlay,"descent")
+})

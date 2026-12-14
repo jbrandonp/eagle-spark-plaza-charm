@@ -784,29 +784,33 @@ function slide(w: World, x: number, z: number, dx: number, dz: number, r: number
 
 type RouteCache = { tiles: Uint8Array; goal: string; path: {x:number;z:number}[]; refresh: number }
 const playerRoutes = new WeakMap<World, RouteCache>()
+// Tile visibility alone is not enough for a circular actor at a corner.
+function clearWalkLine(w:World,x:number,z:number,tx:number,tz:number,r=.38):boolean{
+  const distance=Math.hypot(tx-x,tz-z),steps=Math.max(1,Math.ceil(distance/.35))
+  for(let i=1;i<=steps;i++){const f=i/steps;if(blocked(w,x+(tx-x)*f,z+(tz-z)*f,r))return false}
+  return true
+}
 function navigate(w: World, x: number, z: number, speed: number, dt: number) {
-  const p = w.player
-  const from = tileAt(p.x,p.z)
-  const to = tileAt(x,z)
-  const goal = `${to.tx}:${to.tz}`
-  let waypoint = {x,z}
-  let cached = playerRoutes.get(w)
-  if (!lineOfSight(w.tiles,w.mapW,w.mapH,from,to)) {
-    if (!cached || cached.tiles !== w.tiles || cached.goal !== goal || w.time >= cached.refresh) {
-      const route = astar(w.tiles,w.mapW,w.mapH,from,to).map(t=>center(t.tx,t.tz))
-      cached = {tiles:w.tiles,goal,path:route,refresh:w.time+0.25}
-      playerRoutes.set(w,cached)
+  const p=w.player,from=tileAt(p.x,p.z),to=tileAt(x,z)
+  const goal=`${to.tx}:${to.tz}`
+  let waypoint={x,z},cached=playerRoutes.get(w)
+  const direct=Math.hypot(x-p.x,z-p.z)<=12&&lineOfSight(w.tiles,w.mapW,w.mapH,from,to)&&clearWalkLine(w,p.x,p.z,x,z)
+  if(!direct){
+    if(!cached||cached.tiles!==w.tiles||cached.goal!==goal||w.time>=cached.refresh){
+      const path=astar(w.tiles,w.mapW,w.mapH,from,to).map(t=>center(t.tx,t.tz))
+      // Recenter inside the current tile before taking a turn around a corner.
+      if(path[0]&&!clearWalkLine(w,p.x,p.z,path[0].x,path[0].z))path.unshift(center(from.tx,from.tz))
+      cached={tiles:w.tiles,goal,path,refresh:w.time+.35};playerRoutes.set(w,cached)
     }
-    while(cached.path[0] && Math.hypot(cached.path[0].x-p.x,cached.path[0].z-p.z)<0.18) cached.path.shift()
-    if (!cached.path.length) return {x:p.x,z:p.z}
-    waypoint = cached.path[0]!
+    while(cached.path[0]&&Math.hypot(cached.path[0].x-p.x,cached.path[0].z-p.z)<.12)cached.path.shift()
+    if(cached.path[0])waypoint=cached.path[0]
+    else if(from.tx===to.tx&&from.tz===to.tz){waypoint=clearWalkLine(w,p.x,p.z,x,z)?{x,z}:center(to.tx,to.tz)}
+    else return {x:p.x,z:p.z}
   }
-  const dx = waypoint.x-p.x
-  const dz = waypoint.z-p.z
-  const distance = Math.hypot(dx,dz)
-  if (distance < 0.001) return {x:p.x,z:p.z}
-  const move = Math.min(distance,speed*dt)/distance
-  return slide(w,p.x,p.z,dx*move,dz*move,0.38)
+  const dx=waypoint.x-p.x,dz=waypoint.z-p.z,distance=Math.hypot(dx,dz)
+  if(distance<.001)return {x:p.x,z:p.z}
+  const move=Math.min(distance,speed*dt)/distance
+  return slide(w,p.x,p.z,dx*move,dz*move,.38)
 }
 
 function held(w: World) {
@@ -1455,7 +1459,7 @@ export function interact(w: World) {
     return
   }
   for (const drop of w.drops) {
-    if (near(drop.x, drop.z, 1.3)) {
+    if (near(drop.x, drop.z, 1.3)&&canTakeDrop(w,drop)) {
       takeDrop(w, drop)
       return
     }
@@ -1501,6 +1505,11 @@ export function interact(w: World) {
   }
 }
 
+function canTakeDrop(w:World,drop:Drop):boolean{
+  if(drop.gold>0)return true
+  if(!drop.item)return false
+  return drop.item.baseId.startsWith("potion_")?w.player.potions.includes(null):w.player.inv.includes(null)
+}
 function takeDrop(w: World, drop: Drop) {
   if (drop.gold) {
     w.gold += drop.gold
@@ -2179,7 +2188,7 @@ export function step(w: World, dt: number) {
   } else if (w.targetId) {
     const a = w.actors.find((x) => x.id === w.targetId && !x.dead)
     if (!a) w.targetId = null
-    else if (Math.hypot(a.x - p.x, a.z - p.z) <= d.range) {
+    else if (Math.hypot(a.x - p.x, a.z - p.z) <= d.range && lineOfSight(w.tiles,w.mapW,w.mapH,tileAt(p.x,p.z),tileAt(a.x,a.z))) {
       p.facing = faceToward(p.facing, a.x - p.x, a.z - p.z, dt)
       castSkill(w, "basic")
     } else {
