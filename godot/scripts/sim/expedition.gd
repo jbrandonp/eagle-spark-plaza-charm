@@ -16,6 +16,20 @@ var shrine_pos:=Vector2.ZERO
 var shrine_bonus:float=0
 var shrine_slow:float=0
 var protected_gold:int=0
+var attribute_points:int=0
+var mutator:String=""
+var discovered:Dictionary={}
+var rewarded:Dictionary={}
+var floor_kills:int=0
+var chest_opened:bool=false
+var chest_pos:=Vector2.ZERO
+var attack_buffer:float=0
+var dodge_buffer:float=0
+var secondary_buffer:float=0
+var primary_buffer:float=0
+var run_damage:float=0
+var run_potions:int=0
+var run_dodges:int=0
 var bell_hits:int=0
 var shred:bool=false
 var skill_cds:Dictionary={}
@@ -119,7 +133,12 @@ static func tile_of(p:Vector2)->Vector2i:
 
 func load_floor(index:int)->void:
 	floor_index=index
-	plan=Dungeon.generate(seed_value,index,floors)
+	mutator=Design.floor_mutator(seed_value,index)
+	plan=Dungeon.generate(seed_value,index,floors,mutator)
+	discovered.clear();floor_kills=0;chest_opened=false;chest_pos=Vector2.ZERO
+	attack_buffer=0;dodge_buffer=0;primary_buffer=0;secondary_buffer=0
+	for room in plan["rooms"]:
+		if room["kind"]=="treasure":chest_pos=center(room["center"])
 	tiles=plan["tiles"]
 	pos=center(plan["start"])
 	enemies.clear()
@@ -162,6 +181,7 @@ func load_floor(index:int)->void:
 			shrine_pos=center(room["center"])
 			shrine_kind=["blood","ash","thirst","name"][posmod(seed_value+index,4)]
 			break
+	reveal_nearby()
 
 func spawn_enemy(kind:String,rank:String,at:Vector2,summoned:bool)->void:
 	if enemies.size()>=40:
@@ -171,7 +191,7 @@ func spawn_enemy(kind:String,rank:String,at:Vector2,summoned:bool)->void:
 	var e:Dictionary=rules["enemies"][kind]
 	var mult:Dictionary=rules["rank"][rank]
 	var depth:float=maxf(0,floor_index-float(e["home"]))
-	var maximum:float=float(e["hp"])*float(mult["hp"])*(1+0.18*depth)
+	var maximum:float=float(e["hp"])*float(mult["hp"])*(1+0.18*depth)*(1.2 if mutator=="tithe" else 1.0)
 	enemies.append({"id":next_id,"kind":kind,"rank":rank,"pos":at,"home":at,"hp":maximum,"max_hp":maximum,"damage":float(e["damage"])*float(mult["damage"])*(1+0.10*depth),"cd":0.5,"recover":0.0,"facing":Vector2(0,1),"route":[],"path_cd":0.0,"bleed":0.0,"bleed_time":0.0,"summoned":summoned})
 	next_id+=1
 
@@ -236,6 +256,7 @@ func move_direction(wish:Vector2)->Vector2:
 func hit_enemy(e:Dictionary,raw:float,kind:String,can_miss:bool=true,bleed:float=0)->bool:
 	if float(e["hp"])<=0:return false
 	var def:Dictionary=rules["enemies"][e["kind"]]
+	if e["rank"]=="boss" and pos.distance_to(center(plan["boss"]))>9:return false
 	if can_miss and rng.randf()>Combat.hit_chance(attack_rating,float(def["defense"]),balance):return false
 	var damage:=Combat.mitigate(raw*(1.25 if shrine_bonus>0 else 1.0)*(1.0+enemy_effect(e,"taken"))*(1.0+buff_value("dmg") if kind=="physical" else 1.0),kind,float(def["armor"])+enemy_effect(e,"armor"),0,balance)
 	if can_miss and rng.randf()<Combat.crit_chance(float(gear.get("attrs",{}).get("dex",10)),float(gear.get("crit",0)),balance):damage*=1.5
@@ -249,6 +270,12 @@ func hit_enemy(e:Dictionary,raw:float,kind:String,can_miss:bool=true,bleed:float
 
 func kill_enemy(e:Dictionary)->void:
 	if bool(e["summoned"]):return
+	floor_kills+=1
+	var reward_id:String="%d:%d"%[floor_index,int(e["id"])]
+	if rewarded.has(reward_id):
+		if e["rank"] in ["guardian","boss"]:finish_objective(e)
+		return
+	rewarded[reward_id]=true
 	kills+=1
 	if int(ranks.get("ashen_second_wind",0))>0:hp=minf(max_hp,hp+max_hp*0.08)
 	var rank:String=e["rank"]
@@ -258,14 +285,15 @@ func kill_enemy(e:Dictionary)->void:
 		xp-=Combat.xp_to_next(level,balance)
 		level+=1
 		skill_points+=1
+		attribute_points+=3
 		refresh_gear()
 		hp=max_hp
 		mana=max_mana
 		stamina=100
 	if level>=30:xp=0
-	var amount:int=roundi(rng.randi_range(2,5)*(floor_index+1)*(1.25 if vow else 1.0))
+	var amount:int=roundi(rng.randi_range(2,5)*(floor_index+1)*(1.25 if vow else 1.0)*(1.3 if mutator=="tithe" else 1.0))
 	drops.append({"pos":e["pos"],"gold":amount,"rarity":-1,"power":0.0,"name":""})
-	var chance:float=0.12 if rank=="normal" else 0.6 if rank=="elite" else 1.0
+	var chance:float=(0.12 if rank=="normal" else 0.6 if rank=="elite" else 1.0)*(1.25 if mutator=="blood_moon" else 1.0)
 	if rng.randf()<chance:
 		var rarity:int=roll_rarity(rank)
 		if rank=="guardian":rarity=maxi(2,rarity)
@@ -273,6 +301,10 @@ func kill_enemy(e:Dictionary)->void:
 		var preferred:String={"ashen":"ashen_bell","lector":"unwritten_page","nightwire":"hem_thread"}[class_id] if rank=="boss" else ""
 		var item:=Catalog.make_item(catalog,rng,rarity,level+floor_index,preferred)
 		drops.append({"pos":Vector2(e["pos"])+Vector2(0.35,0),"gold":0,"rarity":rarity,"power":1.0,"name":item["name"],"item":item})
+	if rank=="guardian" or rank=="boss":finish_objective(e)
+
+func finish_objective(e:Dictionary)->void:
+	var rank:String=e["rank"]
 	if rank=="guardian" or rank=="boss":
 		objective_dead=true
 		message="Le gardien tombe. La sortie est ouverte."
@@ -280,7 +312,8 @@ func kill_enemy(e:Dictionary)->void:
 			for other in enemies:
 				if bool(other["summoned"]):other["hp"]=0.0
 			warnings.clear()
-			projectiles.clear()
+			for i in range(projectiles.size()-1,-1,-1):
+				if not bool(projectiles[i]["friendly"]):projectiles.remove_at(i)
 			message="La cloche se tait. Le legs attend."
 
 func roll_rarity(rank:String)->int:
@@ -291,10 +324,17 @@ func roll_rarity(rank:String)->int:
 		if value<0:return i
 	return weights.size()-1
 
-func player_damage(raw:float,kind:String)->void:
+func player_damage(raw:float,kind:String,source:int=-1)->void:
 	if immunity>0 or outcome!="play":return
 	var protection:float=armor+buff_value("armor")
+	var before:float=hp
 	hp=maxf(0,hp-Combat.mitigate(Design.vow_damage(raw,vow,design),kind,protection,float(gear.get("res",{}).get(kind,0)),balance))
+	run_damage+=before-hp
+	var attacker:=enemy_by_id(source)
+	if not attacker.is_empty() and kind=="physical":
+		var reflected:float=float(gear.get("thorns",0))
+		if int(ranks.get("ashen_riposte",0))>0 and rng.randf()<0.2:reflected+=(before-hp)*0.5
+		if reflected>0:hit_enemy(attacker,reflected,"physical",false)
 	if hp<=0:
 		deaths+=1
 		outcome="dead"
@@ -480,7 +520,7 @@ func ai(e:Dictionary,dt:float)->void:
 	e["recover"]=maxf(0,float(e["recover"])-dt)
 	if e["rank"]=="boss":
 		var boss_center:=center(plan["boss"])
-		if not boss_engaged and pos.distance_to(boss_center)>9:return
+		if pos.distance_to(boss_center)>9:return
 		boss_engaged=true
 		boss_patterns(e,dt)
 	if dist>10 or float(e["recover"])>0 or stealth_timer>0:return
@@ -552,7 +592,7 @@ func tick(dt:float,wish:Vector2,aim:Vector2,basic:bool,primary:bool,secondary:bo
 	regen_pause=maxf(0,regen_pause-dt)
 	potion_cd=maxf(0,potion_cd-dt)
 	if regen_pause<=0:stamina=minf(100,stamina+float(p["stamina_regen"])*dt)
-	mana=minf(max_mana,mana+1.6*dt)
+	if mutator!="silence":mana=minf(max_mana,mana+1.6*dt)
 	hp=minf(max_hp,hp+0.5*dt)
 	var direction:=move_direction(wish)
 	if dodge and dodge_timer<=0 and stamina>=float(p["dodge_cost"]):
@@ -560,12 +600,14 @@ func tick(dt:float,wish:Vector2,aim:Vector2,basic:bool,primary:bool,secondary:bo
 		dodge_timer=float(p["dodge_recovery"])
 		immunity=float(p["immunity"])
 		stamina-=float(p["dodge_cost"])
+		run_dodges+=1
 		regen_pause=float(p["stamina_pause"])
 		windup=0
 	var moving_dodge:bool=dodge_timer>float(p["dodge_recovery"])-float(p["dodge_duration"])
 	if moving_dodge:direction=dodge_dir
 	if direction.length()>0.01:facing=direction.normalized()
 	pos=slide(pos,direction*move_speed*(1.0+buff_value("move"))*(0.9 if shrine_slow>0 else 1.0)*(float(p["dodge_speed"]) if moving_dodge else 1.0)*dt)
+	reveal_nearby()
 	if windup>0:
 		windup-=dt
 		if windup<=0:melee(attack_dir,float(gear.get("range",1.9))+0.3,50,1,true)
@@ -593,8 +635,8 @@ func tick(dt:float,wish:Vector2,aim:Vector2,basic:bool,primary:bool,secondary:bo
 		elif warning["shape"]=="line":
 			var relative:=pos-at
 			var along:float=relative.dot(dir)
-			if along>=0 and along<=4 and absf(relative.cross(dir))<=0.6:player_damage(float(warning["damage"]),String(warning["type"]))
-		elif at.distance_to(pos)<=float(warning["radius"]):player_damage(float(warning["damage"]),String(warning["type"]))
+			if along>=0 and along<=4 and absf(relative.cross(dir))<=0.6:player_damage(float(warning["damage"]),String(warning["type"]),int(warning["source"]))
+		elif at.distance_to(pos)<=float(warning["radius"]):player_damage(float(warning["damage"]),String(warning["type"]),int(warning["source"]))
 	for i in range(projectiles.size()-1,-1,-1):
 		if i>=projectiles.size():continue
 		var shot:Dictionary=projectiles[i]
@@ -645,6 +687,49 @@ func collect_nearby()->void:
 			message="Trouvé : %s"%drop["name"]
 		else:continue
 		drops.remove_at(i)
+
+func reveal_nearby()->void:
+	var t:=tile_of(pos)
+	for y in range(t.y-4,t.y+5):
+		for x in range(t.x-4,t.x+5):
+			var p:=Vector2i(x,y)
+			if Dungeon.walkable(tiles,p) and clear_line(pos,center(p)):discovered[str(Dungeon.index(p))]=true
+
+func allocate_attribute(key:String)->bool:
+	if attribute_points<=0 or key not in ["str","dex","int","vit","nrg"]:return false
+	allocated[key]=int(allocated.get(key,0))+1
+	attribute_points-=1
+	refresh_gear()
+	return true
+
+func spend_gold(cost:int)->bool:
+	if cost<0 or gold+protected_gold<cost:return false
+	var carried:int=mini(gold,cost)
+	gold-=carried;protected_gold-=cost-carried
+	return true
+
+func buy_potion(index:int)->bool:
+	if index<0 or index>1 or outcome!="play" or pos.distance_to(center(plan["start"]))>2.5 or potions[index]>=20 or not spend_gold(12+floor_index*3):return false
+	potions[index]+=1
+	return true
+
+func sell_item(index:int)->bool:
+	if index<0 or index>=inventory.size() or pos.distance_to(center(plan["start"]))>2.5:return false
+	var it:Dictionary=inventory[index]
+	if not Catalog.valid_item(catalog,it) or int(it["rarity"])==4:return false
+	gold+=int(it.get("ilvl",1))*[2,6,16,40][int(it["rarity"])]
+	inventory.remove_at(index)
+	return true
+
+func reset_talents()->bool:
+	if pos.distance_to(center(plan["start"]))>2.5 or not spend_gold(0 if level<=4 else 30*level):return false
+	var points:int=skill_points
+	for v in ranks.values():points+=int(v)
+	selected_skills=catalog["starter"][class_id].duplicate()
+	ranks.clear()
+	for id in selected_skills:ranks[id]=1
+	skill_points=maxi(0,points-2)
+	return true
 
 func refresh_gear()->void:
 	var c:Dictionary=classes[class_id].duplicate(true)
@@ -716,7 +801,10 @@ func use_shrine()->bool:
 		"thirst":
 			if mana<30:return false
 			mana-=30;hp=max_hp
-		"name":shrine_slow=45
+		"name":
+			shrine_slow=45
+			for i in range(tiles.size()):
+				if tiles[i]==1:discovered[str(i)]=true
 		"ash":
 			var sacrifice:int=-1
 			for i in range(inventory.size()):
@@ -737,6 +825,7 @@ func use_shrine()->bool:
 func potion(index:int)->void:
 	if outcome!="play" or potion_cd>0 or index<0 or index>1 or potions[index]<=0:return
 	potions[index]-=1
+	run_potions+=1
 	potion_cd=0.45
 	if index==0:hp=minf(max_hp,hp+45)
 	else:mana=minf(max_mana,mana+30)
@@ -744,15 +833,26 @@ func potion(index:int)->void:
 func interact()->void:
 	if outcome=="dead":
 		gold=floori(gold*0.9)
+		var used:bool=shrine_used
+		var opened:bool=chest_opened
 		load_floor(floor_index)
+		shrine_used=used;chest_opened=opened
 		return
 	if outcome!="play":return
 	if use_shrine():return
+	if not chest_opened and chest_pos!=Vector2.ZERO and pos.distance_to(chest_pos)<1.8:
+		chest_opened=true
+		var item:=Catalog.make_item(catalog,rng,roll_rarity("elite"),level+floor_index)
+		drops.append({"pos":chest_pos,"gold":0,"rarity":item["rarity"],"power":1.0,"name":item["name"],"item":item})
+		potions[0]=mini(20,potions[0]+1);potions[1]=mini(20,potions[1]+1)
+		message="Le coffre restitue un legs et deux fioles."
+		return
 	for lore in lore_nodes:
 		if not lore_seen.has(lore["id"]) and pos.distance_to(lore["pos"])<1.6:
 			lore_seen.append(lore["id"]);message="%s — %s"%[lore["title"],lore["body"]];return
 	if not objective_dead or pos.distance_to(center(plan["boss"]))>2:return
 	if floor_index<4:
+		protected_gold+=gold;gold=0
 		vow=false
 		load_floor(floor_index+1)
 	else:
@@ -795,7 +895,7 @@ func snapshot()->Dictionary:
 		var row:Dictionary=d.duplicate(true)
 		row["pos"]=pack_point(d["pos"])
 		stored_drops.append(row)
-	return {"equipment":equipment.duplicate(true),"ranks":ranks.duplicate(),"selected_skills":selected_skills.duplicate(),"allocated":allocated.duplicate(),"shrine_used":shrine_used,"shrine_bonus":shrine_bonus,"shrine_slow":shrine_slow,"protected_gold":protected_gold,"bell_hits":bell_hits,"version":1,"class":class_id,"seed":str(seed_value),"rng":str(rng.state),"floor":floor_index,"pos":pack_point(pos),"hp":hp,"max_hp":max_hp,"mana":mana,"max_mana":max_mana,"stamina":stamina,"armor":armor,"ar":attack_rating,"gold":gold,"level":level,"xp":xp,"skill_points":skill_points,"primary_rank":primary_rank,"secondary_rank":secondary_rank,"potions":potions.duplicate(),"inventory":inventory.duplicate(true),"weapon_power":weapon_power,"weapon_name":weapon_name,"enemies":stored_enemies,"drops":stored_drops,"next_id":next_id,"objective_dead":objective_dead,"boss_engaged":boss_engaged,"vow":vow,"deaths":deaths,"kills":kills,"seconds":seconds,"lore_seen":lore_seen.duplicate(),"outcome":outcome}
+	return {"rewarded":rewarded.duplicate(),"discovered":discovered.duplicate(),"floor_kills":floor_kills,"chest_opened":chest_opened,"attribute_points":attribute_points,"run_damage":run_damage,"run_potions":run_potions,"run_dodges":run_dodges,"equipment":equipment.duplicate(true),"ranks":ranks.duplicate(),"selected_skills":selected_skills.duplicate(),"allocated":allocated.duplicate(),"shrine_used":shrine_used,"shrine_bonus":shrine_bonus,"shrine_slow":shrine_slow,"protected_gold":protected_gold,"bell_hits":bell_hits,"version":1,"class":class_id,"seed":str(seed_value),"rng":str(rng.state),"floor":floor_index,"pos":pack_point(pos),"hp":hp,"max_hp":max_hp,"mana":mana,"max_mana":max_mana,"stamina":stamina,"armor":armor,"ar":attack_rating,"gold":gold,"level":level,"xp":xp,"skill_points":skill_points,"primary_rank":primary_rank,"secondary_rank":secondary_rank,"potions":potions.duplicate(),"inventory":inventory.duplicate(true),"weapon_power":weapon_power,"weapon_name":weapon_name,"enemies":stored_enemies,"drops":stored_drops,"next_id":next_id,"objective_dead":objective_dead,"boss_engaged":boss_engaged,"vow":vow,"deaths":deaths,"kills":kills,"seconds":seconds,"lore_seen":lore_seen.duplicate(),"outcome":outcome}
 
 func restore(saved:Dictionary)->bool:
 	if int(saved.get("version",0))!=1 or saved.get("class","")!=class_id or str(saved.get("seed",""))!=str(seed_value):return false
@@ -873,6 +973,23 @@ func restore(saved:Dictionary)->bool:
 	var state_text:String=str(saved.get("rng",""))
 	if state_text.is_valid_int():rng.state=state_text.to_int()
 	if saved.has("equipment"):
+		allocated={}
+		if saved.get("allocated") is Dictionary:
+			var total:int=0
+			for key in saved["allocated"]:
+				var v:Variant=saved["allocated"][key]
+				if key not in ["str","dex","int","vit","nrg"] or not (v is int or v is float) or float(v)<0 or float(v)>87:return false
+				allocated[key]=int(v);total+=int(v)
+			if total>3*(level-1):return false
+		attribute_points=clampi(int(saved.get("attribute_points",0)),0,87)
+		protected_gold=maxi(0,int(saved.get("protected_gold",0)))
+		rewarded=saved.get("rewarded",{}).duplicate() if saved.get("rewarded") is Dictionary else {}
+		discovered=saved.get("discovered",{}).duplicate() if saved.get("discovered") is Dictionary else {}
+		floor_kills=maxi(0,int(saved.get("floor_kills",0)))
+		chest_opened=bool(saved.get("chest_opened",false))
+		run_damage=maxf(0,float(saved.get("run_damage",0)))
+		run_potions=maxi(0,int(saved.get("run_potions",0)))
+		run_dodges=maxi(0,int(saved.get("run_dodges",0)))
 		refresh_gear()
 		shrine_used=bool(saved.get("shrine_used",false))
 		shrine_bonus=clampf(float(saved.get("shrine_bonus",0)),0,60)

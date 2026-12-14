@@ -119,5 +119,19 @@ func _initialize() -> void:
 	var snap:Dictionary=JSON.parse_string(JSON.stringify(build.snapshot()))
 	var loaded:=Expedition.new(campaign,balance,design,classes,floors,"ashen",42)
 	check(loaded.restore(snap) and loaded.selected_skills[0]=="ashen_execute" and loaded.shrine_used,"native talent and shrine persistence")
+	for seed_number in range(1,101):
+		var m2:=Design.floor_mutator(seed_number,2)
+		var m3:=Design.floor_mutator(seed_number,3)
+		check(m2!=m3 and Design.floor_mutator(seed_number,4)=="mourning","native mutators deterministic nonrepeat")
+	var retry:=Expedition.new(campaign,balance,design,classes,floors,"ashen",22)
+	var victim:Dictionary=retry.enemies[0]
+	retry.hit_enemy(victim,10000,"physical",false)
+	var xp_before:int=retry.xp
+	var kills_before:int=retry.kills
+	retry.outcome="dead";retry.interact()
+	retry.hit_enemy(retry.enemies[0],10000,"physical",false)
+	check(retry.xp==xp_before and retry.kills==kills_before and retry.drops.is_empty(),"no death farming")
+	retry.attribute_points=3
+	check(retry.allocate_attribute("vit") and retry.gear["attrs"]["vit"]==15,"native attribute allocation")
 	print("Godot foundation checks; failures: ", failures)
 	quit(1 if failures else 0)

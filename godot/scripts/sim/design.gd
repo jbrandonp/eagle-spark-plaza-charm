@@ -28,3 +28,18 @@ static func rarity_weights(rank: String, magic_find: float, design: Dictionary) 
 
 static func vow_damage(raw: float, active: bool, design: Dictionary) -> float:
 	return raw * (float(design["iron_vow"]["incoming_damage_multiplier"]) if active else 1.0)
+
+# Exact unsigned 32-bit hash/LCG selection for web/native mutator parity.
+static func floor_mutator(seed_value:int,floor_index:int)->String:
+	var previous:String=""
+	for i in range(2,floor_index+1):
+		if i==4:return "mourning"
+		var pool:Array=["blood_moon","silence","narrow","tithe"]
+		pool.erase(previous)
+		var h:int=2166136261
+		var text:String="mutator:%d:%d"%[seed_value,i]
+		for k in range(text.length()):h=((h^text.unicode_at(k))*16777619)&0xffffffff
+		if h==0:h=1
+		var value:int=(1664525*h+1013904223)&0xffffffff
+		previous=pool[mini(pool.size()-1,floori(float(value)/4294967296.0*pool.size()))]
+	return previous

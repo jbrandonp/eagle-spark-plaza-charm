@@ -22,6 +22,10 @@ var audio:Node
 var skills_panel:PanelContainer
 var skill_list:VBoxContainer
 var shrine_view:MeshInstance3D
+var chest_view:MeshInstance3D
+var bag_panel:PanelContainer
+var bag_list:VBoxContainer
+var map_panel:Control
 var autosave_timer:float=0
 var aim:=Vector2.ZERO
 var enemy_colors:Dictionary={"bone_thrall":"#cbbba4","crypt_bat":"#6d5a78","ash_cultist":"#a25639","grave_brute":"#72614f","mournful_sacristan":"#b58d57"}
@@ -115,7 +119,7 @@ func _ready()->void:
 	var actions:=HBoxContainer.new()
 	actions.position=Vector2(24,200)
 	ui.add_child(actions)
-	for action in [["Équiper le meilleur","equip"],["+ Sort 1","primary"],["+ Sort 2","secondary"],["Serment du fer","vow"],["Sauver","save"],["Charger","load"],["Musique","music"],["Talents","talents"]]:
+	for action in [["Équiper le meilleur","equip"],["+ Sort 1","primary"],["+ Sort 2","secondary"],["Serment du fer","vow"],["Sauver","save"],["Charger","load"],["Musique","music"],["Talents","talents"],["Sac","bag"],["Carte","map"]]:
 		var button:=Button.new()
 		button.text=action[0]
 		button.pressed.connect(menu_action.bind(action[1]))
@@ -129,6 +133,21 @@ func _ready()->void:
 	skill_list=VBoxContainer.new()
 	scroll.add_child(skill_list)
 	skills_panel.hide()
+	bag_panel=PanelContainer.new()
+	bag_panel.position=Vector2(24,245)
+	ui.add_child(bag_panel)
+	var bag_scroll:=ScrollContainer.new()
+	bag_scroll.custom_minimum_size=Vector2(660,500)
+	bag_panel.add_child(bag_scroll)
+	bag_list=VBoxContainer.new()
+	bag_scroll.add_child(bag_list)
+	bag_panel.hide()
+	map_panel=preload("res://scripts/map_view.gd").new()
+	map_panel.sim=sim
+	map_panel.position=Vector2(1300,40)
+	map_panel.size=Vector2(480,480)
+	ui.add_child(map_panel)
+	map_panel.hide()
 	rebuild_floor()
 	update_visuals()
 
@@ -138,13 +157,75 @@ func menu_action(action:String)->void:
 		"primary":sim.upgrade(true)
 		"secondary":sim.upgrade(false)
 		"vow":
-			if sim.kills==0:sim.vow=not sim.vow
+			if sim.floor_kills==0 and sim.pos.distance_to(Expedition.center(sim.plan["start"]))<2.5:sim.vow=not sim.vow
 		"save":save_run()
 		"load":load_run()
 		"music":audio.toggle_music()
+		"bag":
+			bag_panel.visible=not bag_panel.visible
+			skills_panel.hide()
+			if bag_panel.visible:refresh_bag()
+		"map":map_panel.visible=not map_panel.visible
 		"talents":
+			bag_panel.hide()
 			skills_panel.visible=not skills_panel.visible
 			if skills_panel.visible:refresh_skills()
+
+func bag_label(line:String)->void:
+	var label:=Label.new()
+	label.text=line
+	bag_list.add_child(label)
+
+func bag_button(parent:Node,text:String,callback:Callable)->void:
+	var button:=Button.new()
+	button.text=text
+	button.pressed.connect(callback)
+	parent.add_child(button)
+
+func refresh_bag()->void:
+	for child in bag_list.get_children():
+		bag_list.remove_child(child);child.queue_free()
+	bag_label("Or protégé %d | Or porté %d | Attributs %d"%[sim.protected_gold,sim.gold,sim.attribute_points])
+	var attrs:=HBoxContainer.new()
+	bag_list.add_child(attrs)
+	for key in ["str","dex","int","vit","nrg"]:bag_button(attrs,"%s %d +"%[key,sim.gear["attrs"][key]],allocate_stat.bind(key))
+	var shop:=HBoxContainer.new()
+	bag_list.add_child(shop)
+	bag_button(shop,"Fiole vie",shop_potion.bind(0))
+	bag_button(shop,"Fiole mana",shop_potion.bind(1))
+	bag_button(shop,"Réinitialiser talents",respec)
+	bag_label("Équipement — actifs : "+str(sim.gear["active"]))
+	for slot in sim.equipment:
+		var it:Dictionary=sim.equipment[slot]
+		bag_label("%s : %s"%[slot,describe_item(it)])
+	bag_label("Sac — vente et marchand près de l'entrée.")
+	for i in range(sim.inventory.size()):
+		var it:Dictionary=sim.inventory[i]
+		var row:=HBoxContainer.new()
+		bag_list.add_child(row)
+		var label:=Label.new()
+		label.text=describe_item(it)
+		row.add_child(label)
+		bag_button(row,"Équiper",bag_equip.bind(i))
+		bag_button(row,"Vendre",bag_sell.bind(i))
+
+func describe_item(it:Dictionary)->String:
+	var result:String=str(it["name"])
+	for roll in it.get("affixes",[]):
+		var a:=Expedition.Catalog.by_id(sim.catalog["affixes"],roll["id"])
+		result+=" | %s +%d"%[a["name"],roll["value"]]
+	return result
+
+func bag_equip(index:int)->void:
+	sim.equip_item(index);refresh_bag()
+func bag_sell(index:int)->void:
+	sim.sell_item(index);refresh_bag()
+func shop_potion(index:int)->void:
+	sim.buy_potion(index);refresh_bag()
+func allocate_stat(key:String)->void:
+	sim.allocate_attribute(key);refresh_bag()
+func respec()->void:
+	sim.reset_talents();refresh_bag()
 
 func refresh_skills()->void:
 	for child in skill_list.get_children():
@@ -235,6 +316,9 @@ func rebuild_floor()->void:
 	shrine_view=box(world_root,Vector3(0.8,1.1,0.8),Color("#7258a2"))
 	shrine_view.position=p3(sim.shrine_pos,0.55)
 	shrine_view.visible=sim.shrine_kind!="" and not sim.shrine_used
+	chest_view=box(world_root,Vector3(1,0.65,0.7),Color("#8c6841"))
+	chest_view.position=p3(sim.chest_pos,0.33)
+	chest_view.visible=sim.chest_pos!=Vector2.ZERO and not sim.chest_opened
 	player.position=p3(sim.pos,0.65)
 	camera.position=player.position+camera_offset
 
@@ -302,6 +386,8 @@ func update_visuals()->void:
 		visual.visible=i<sim.lore_nodes.size() and not sim.lore_seen.has(sim.lore_nodes[i]["id"])
 		if visual.visible:visual.position=p3(sim.lore_nodes[i]["pos"],0.35)
 	shrine_view.visible=sim.shrine_kind!="" and not sim.shrine_used
+	chest_view.visible=sim.chest_pos!=Vector2.ZERO and not sim.chest_opened
+	if map_panel.visible:map_panel.queue_redraw()
 	var skill:Dictionary={"primary":sim.skill_def(true),"secondary":sim.skill_def(false)}
 	hud.text="%s • %s • niv. %d • %d or\nVie %d/%d | Mana %d/%d | Souffle %d\n%s (%.1fs) • %s (%.1fs) • %s"%[sim.floors[sim.floor_index-1]["name"],sim.class_id,sim.level,sim.gold,sim.hp,sim.max_hp,sim.mana,sim.max_mana,sim.stamina,skill["primary"]["name"],sim.primary_cd,skill["secondary"]["name"],sim.secondary_cd,sim.weapon_name]
 	status.text="%s\nSac %d | Fioles %d/%d | Gestes %d | %s\nZQSD/WASD • clic gauche : cible/déplacement • clic droit : sort • E : geste • Espace • F • Échap"%[sim.message,sim.inventory.size(),sim.potions[0],sim.potions[1],sim.skill_points,"Serment actif" if sim.vow else "Sans serment"]
@@ -314,9 +400,11 @@ func cursor()->Vector2:
 	return Vector2(p.x,p.z)
 
 func _physics_process(delta:float)->void:
-	if skills_panel.visible:
+	if Input.is_action_just_pressed("inventory"):menu_action("bag")
+	if Input.is_action_just_pressed("map"):menu_action("map")
+	if skills_panel.visible or bag_panel.visible:
 		update_visuals()
-		if Input.is_action_just_pressed("pause"):skills_panel.hide()
+		if Input.is_action_just_pressed("pause"):skills_panel.hide();bag_panel.hide()
 		return
 	var axis:=Vector2(Input.get_axis("move_left","move_right"),Input.get_axis("move_back","move_forward"))
 	var wish:=Movement.wish(camera.global_transform.basis,axis)
@@ -360,6 +448,7 @@ func load_run()->void:
 		sim.message="Sauvegarde native incompatible."
 		return
 	sim=candidate
+	map_panel.sim=sim
 	Game.class_id=StringName(sim.class_id)
 	Game.run_seed=sim.seed_value
 	rebuild_floor()

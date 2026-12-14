@@ -30,7 +30,7 @@ static func carve_line(tiles: PackedByteArray, a: Vector2i, b: Vector2i) -> void
 		p.y += signi(b.y-p.y)
 	tiles[index(b)] = 1
 
-static func generate(run_seed: int, floor_index: int, floors: Array) -> Dictionary:
+static func generate(run_seed: int, floor_index: int, floors: Array, mutator:String="") -> Dictionary:
 	assert(floor_index >= 1 and floor_index <= floors.size())
 	var def: Dictionary = floors[floor_index-1]
 	var rng := RandomNumberGenerator.new()
@@ -71,13 +71,18 @@ static func generate(run_seed: int, floor_index: int, floors: Array) -> Dictiona
 		if kind=="boss":
 			spawns.append({"tile":c,"enemy":def["guardian"],"rank":"boss" if floor_index==4 else "guardian"})
 		elif kind=="combat" or kind=="elite":
-			var population := 3 if kind=="elite" else rng.randi_range(3,5)
+			var population := (3 if kind=="elite" else rng.randi_range(3,5))+(1 if mutator=="blood_moon" else 0)
 			for k in range(population):
 				var tile := c+Vector2i(k%3-1,k/3)
 				var foes: Array = def["foes"]
 				spawns.append({"tile":tile,"enemy":foes[rng.randi_range(0,foes.size()-1)],"rank":"elite" if kind=="elite" and k==0 else "normal"})
 	for e in edges:
 		carve_line(tiles,rooms[e.x]["center"],rooms[e.y]["center"])
+		if mutator!="narrow":
+			var a:Vector2i=rooms[e.x]["center"]
+			var b:Vector2i=rooms[e.y]["center"]
+			var offset:=Vector2i.DOWN if a.y==b.y else Vector2i.RIGHT
+			carve_line(tiles,a+offset,b+offset)
 	return {"tiles":tiles,"rooms":rooms,"edges":edges,"spawns":spawns,"start":rooms[0]["center"],"boss":rooms[boss_id]["center"],"floor":floor_index}
 
 static func astar(tiles: PackedByteArray, start: Vector2i, goal: Vector2i) -> Array[Vector2i]:
