@@ -24,8 +24,8 @@ jobs:
           node scripts/prepare-muse-deps.mjs
           npm ci --prefix .muse-build-deps --ignore-scripts
           ln -s .muse-build-deps/node_modules node_modules
-      - name: Record actual campaign outcome (initial baseline)
-        run: node scripts/playtest-canvas.mjs --class=${{ matrix.class }} --seed=${{ matrix.seed }}
+      - name: Require full ten-floor campaign victory
+        run: node scripts/playtest-canvas.mjs --class=${{ matrix.class }} --seed=${{ matrix.seed }} --strict
       - uses: actions/upload-artifact@v4
         if: always()
         with:

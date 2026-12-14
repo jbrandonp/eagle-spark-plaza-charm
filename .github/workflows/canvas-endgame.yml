@@ -1,0 +1,35 @@
+name: Canvas endgame acceptance baseline
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['src/game/**','scripts/compile-game.mjs','scripts/playtest-canvas.mjs','.github/workflows/canvas-endgame.yml']
+permissions:
+  contents: read
+jobs:
+  endgame:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      max-parallel: 8
+      matrix:
+        class: [ashen, lector, nightwire, vigile]
+        build: [0, 1, 2]
+        seed: [12, 99]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: |
+          node scripts/prepare-muse-deps.mjs
+          npm ci --prefix .muse-build-deps --ignore-scripts
+          ln -s .muse-build-deps/node_modules node_modules
+      - name: Record actual full campaign and tier-20 outcome
+        run: node scripts/playtest-canvas.mjs --class=${{ matrix.class }} --seed=${{ matrix.seed }} --build=${{ matrix.build }} --tier=20
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: canvas-endgame-${{ matrix.class }}-${{ matrix.build }}-${{ matrix.seed }}
+          path: qa-artifacts/canvas-playtests.json

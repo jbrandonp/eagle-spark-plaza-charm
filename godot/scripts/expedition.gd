@@ -36,6 +36,7 @@ var web_qa_clock:float=0.0
 var web_qa_buttons:Dictionary={}
 var transfer:CanvasLayer
 var pause_panel:PanelContainer
+var pause_overlay:Control
 var paused_run:bool=false
 var was_hidden:bool=false
 var toolbar:Container
@@ -241,7 +242,7 @@ func layout_web_panels()->void:
 	var size:Vector2=get_viewport().get_visible_rect().size
 	var y:float=toolbar.position.y+maxf(toolbar.get_combined_minimum_size().y,toolbar.size.y)+16
 	var available:float=maxf(150,size.y-y-16)
-	for panel in [skills_panel,bag_panel,journal_panel,settings_panel,pause_panel]:
+	for panel in [skills_panel,bag_panel,journal_panel,settings_panel]:
 		panel.position.y=y
 		panel.position.x=16
 	skills_scroll.custom_minimum_size=Vector2(minf(550,size.x-48),minf(340,available))
@@ -270,19 +271,31 @@ func build_settings(parent:Node)->void:
 	var close:=Button.new();close.text="Fermer";layout.add_child(close);close.pressed.connect(func():settings_panel.hide())
 	settings_panel.hide()
 
-func build_pause(parent:Node)->void:
-	pause_panel=PanelContainer.new();pause_panel.position=Vector2(24,245);parent.add_child(pause_panel)
-	var layout:=VBoxContainer.new();layout.custom_minimum_size.x=400;pause_panel.add_child(layout)
-	var title:=Label.new();title.text="EXPÉDITION EN PAUSE";layout.add_child(title)
+func build_pause(_parent:Node)->void:
+	# A separate layer blocks the gameplay toolbar and touch controls during pause.
+	# Centre the panel in the actual viewport, including the short embedded stage.
+	var layer:=CanvasLayer.new();layer.layer=20;add_child(layer)
+	pause_overlay=Control.new();layer.add_child(pause_overlay)
+	pause_overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	pause_overlay.mouse_filter=Control.MOUSE_FILTER_STOP
+	var backdrop:=ColorRect.new();pause_overlay.add_child(backdrop)
+	backdrop.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	backdrop.color=Color("#100d14df");backdrop.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	var center:=CenterContainer.new();pause_overlay.add_child(center)
+	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	center.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	pause_panel=PanelContainer.new();center.add_child(pause_panel)
+	var layout:=VBoxContainer.new();layout.custom_minimum_size.x=600;layout.add_theme_constant_override("separation",16);pause_panel.add_child(layout)
+	var title:=Label.new();title.text="EXPÉDITION EN PAUSE";title.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER;title.add_theme_font_size_override("font_size",28);layout.add_child(title)
 	var hint:=Label.new();hint.text="Le combat est suspendu. Sauve ou transfère ta partie avant de quitter.";hint.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;layout.add_child(hint)
 	for pair in [["Reprendre","resume"],["Exporter la sauvegarde","transfer"],["Sauver et retourner au titre","title"]]:
-		var button:=Button.new();button.text=pair[0];layout.add_child(button);button.pressed.connect(menu_action.bind(pair[1]))
+		var button:=Button.new();button.text=pair[0];button.custom_minimum_size.y=100;button.add_theme_font_size_override("font_size",26);layout.add_child(button);button.pressed.connect(menu_action.bind(pair[1]))
 		if WebHost.qa_enabled():web_qa_buttons[pair[1]]=button
-	pause_panel.hide()
+	pause_overlay.hide()
 
 func set_run_paused(value:bool)->void:
 	paused_run=value
-	pause_panel.visible=value
+	pause_overlay.visible=value
 	if value:
 		for panel in [skills_panel,bag_panel,journal_panel,settings_panel,map_panel]:panel.hide()
 		sim.has_goal=false;sim.target_id=-1;sim.route.clear()
@@ -296,6 +309,7 @@ func open_transfer()->void:
 	transfer.configure(SaveManager.encode(sim.snapshot()),false,preload("res://scripts/sim/portable.gd").export_run(sim))
 
 func menu_action(action:String)->void:
+	if is_instance_valid(transfer):return
 	if paused_run and action not in ["resume","transfer","title","pause"]:return
 	if action!="settings" and is_instance_valid(settings_panel):settings_panel.hide()
 	match action:
@@ -715,7 +729,8 @@ func _physics_process(delta:float)->void:
 		if web_qa_clock>=0.25:
 			web_qa_clock=0.0
 			var controls:Dictionary={}
-			for key in web_qa_buttons:controls[key]=WebHost.normalized_center(web_qa_buttons[key])
+			for key in web_qa_buttons:
+				if web_qa_buttons[key].is_visible_in_tree():controls[key]=WebHost.normalized_center(web_qa_buttons[key])
 			WebHost.qa_report({"scene":"expedition","class":sim.class_id,"floor":sim.floor_index,"position":[sim.pos.x,sim.pos.y],"stamina":sim.stamina,"primary_cd":sim.primary_cd,"dodges":sim.run_dodges,"message":sim.message,"paused":paused_run,"seconds":sim.seconds,"transfer_open":is_instance_valid(transfer),"transfer_length":transfer.editor.text.length() if is_instance_valid(transfer) and is_instance_valid(transfer.editor) else 0,"transfer_close":WebHost.normalized_center(transfer.close_button) if is_instance_valid(transfer) and is_instance_valid(transfer.close_button) else [],"persistent":WebHost.persistent_storage(),"buttons":controls,"touch":touch_controls.qa_positions() if touch_controls!=null else {}})
 	if benchmark_driver!=null:
 		benchmark_driver.step(sim,delta)

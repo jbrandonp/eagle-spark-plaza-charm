@@ -4,10 +4,11 @@ import {join} from "node:path"
 import {mkdirSync,writeFileSync} from "node:fs"
 const {dir,dispose}=compileGame()
 const require=createRequire(join(dir,"package.json"))
-const W=require("./world.js"),D=require("./data.js"),P=require("./path.js"),R=require("./rpg.js"),S=require("./save.js")
+const W=require("./world.js"),D=require("./data.js"),P=require("./path.js"),R=require("./rpg.js"),S=require("./save.js"),N=require("./muse-content.js")
 const args=Object.fromEntries(process.argv.slice(2).filter(s=>s.startsWith("--")).map(s=>{const [key,value]=s.slice(2).split("=");return [key,value??true]}))
+const buildIndex=Number(args.build??-1)
 const goal=Number(args.tier??0),seeds=args.seed?[Number(args.seed)]:[12,99],classes=args.class?[args.class]:Object.keys(D.CLASSES)
-if(!Number.isInteger(goal)||goal<0||goal>20||classes.some(c=>!D.CLASSES[c])||seeds.some(s=>!Number.isSafeInteger(s)||s<1)){dispose();throw Error("Invalid playtest options")}
+if(!Number.isInteger(buildIndex)||buildIndex< -1||buildIndex>2||!Number.isInteger(goal)||goal<0||goal>20||classes.some(c=>!D.CLASSES[c])||seeds.some(s=>!Number.isSafeInteger(s)||s<1)){dispose();throw Error("Invalid playtest options")}
 const dt=1/30,maxTicks=Number(args.ticks??(90000+goal*35000))
 if(!Number.isInteger(maxTicks)||maxTicks<1||maxTicks>1000000){dispose();throw Error("Invalid tick budget")}
 const distance=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z)
@@ -19,16 +20,26 @@ function build(w){
  const p=w.player
  while(p.unspent>0){const phase=p.unspent%5;W.spendAttr(w,phase<2?"vit":phase===2?"dex":w.classId==="lector"?"int":"str")}
  const primary=D.CLASSES[w.classId].primary,secondary=D.CLASSES[w.classId].secondary
- while(p.skillPoints>0){let prior=p.skillPoints;for(const id of [primary,secondary,...D.SKILLS.filter(s=>s.classId===w.classId).map(s=>s.id)]){W.spendSkill(w,id);if(p.skillPoints<prior)break}if(p.skillPoints===prior)break}
+ const chosen=buildIndex>=0?N.NATIVE_CRAFT.specializations.filter(s=>s.classId===w.classId)[buildIndex]:N.NATIVE_CRAFT.specializations.find(s=>s.classId===w.classId&&s.tree===D.SKILL_MAP[primary].tree)
+ const tree=buildIndex>=0?D.SKILLS.filter(s=>s.classId===w.classId&&s.tree===chosen?.tree):[]
+ const priorities=[...tree.map(s=>s.id),primary,secondary,...D.SKILLS.filter(s=>s.classId===w.classId).map(s=>s.id)]
+ while(p.skillPoints>0){let prior=p.skillPoints;for(const id of priorities){W.spendSkill(w,id);if(p.skillPoints<prior)break}if(p.skillPoints===prior)break}
  for(let i=0;i<p.inv.length;i++){
   const item=p.inv[i];if(!item)continue;const base=D.BASE_MAP[item.baseId];if(!base)continue
   const slot=base.slot==="ring"&&p.equip.ring&&!p.equip.ring2?"ring2":base.slot
   const before=W.derive(w),after=W.derive({...w,player:{...p,equip:{...p.equip,[slot]:item}}})
   if(after.activeSlots.includes(slot)&&score(w,after)>score(w,before)+.01&&(slot!=="weapon"||[primary,secondary].every(id=>!D.SKILL_MAP[id].tags.length||D.SKILL_MAP[id].tags.some(t=>after.tags.includes(t)))))W.equipItem(w,"inv",i)
  }
+ if(buildIndex>=0){
+  const d=W.derive(w),active=tree.filter(s=>!s.passive&&(p.ranks[s.id]??0)>0&&(!s.tags.length||s.tags.some(t=>d.tags.includes(t))))
+  const attacks=active.filter(s=>s.delivery!=="self"),support=active.filter(s=>s.delivery==="self")
+  const first=attacks[0]??active[0];const second=attacks[1]??support.find(s=>s.id!==first?.id)
+  if(first)W.setBar(w,first.id,"primary");if(second)W.setBar(w,second.id,"secondary")
+ }
+ if(!w.specialization&&chosen&&R.atForge(w))R.chooseSpecialization(w,chosen.id)
  if(w.town){
   for(let i=0;i<p.inv.length;i++)if(p.inv[i]&&p.inv[i].rarity!=="legendary")W.sellItem(w,i)
-  if(!w.specialization){const spec=require("./muse-content.js").NATIVE_CRAFT.specializations.find(s=>s.classId===w.classId&&s.tree===D.SKILL_MAP[primary].tree);if(spec)R.chooseSpecialization(w,spec.id)}
+  if(!w.specialization&&chosen)R.chooseSpecialization(w,chosen.id)
   W.healTown(w);if(p.potions.includes(null))W.buyPotion(w,"hp");if(p.potions.includes(null))W.buyPotion(w,"mana")
  }
 }
@@ -132,7 +143,7 @@ function attempt(cls,seed){
   W.step(w,dt)
   if(ticks%30===0){const now={x:p.x,z:p.z};if(distance(now,lastPosition)<.1)stuck++;else stuck=0;lastPosition=now;if(stuck>30){enemy=null;destination=null;stuck=0}}
  }
- return {class:cls,seed,goal,outcome:reason,floor:w.floorIndex,maxFloor,highestTier:w.highestChallenge,level:w.player.level,kills:w.metrics.kills,deaths:w.metrics.deaths,dodges:w.metrics.dodges,seconds:w.metrics.activeSeconds,cpuSeconds:(performance.now()-began)/1000,minHpRatio:minHp,saveRounds,floorsVisited:floors.size,tierResults,position:[w.player.x,w.player.z],lastLog:w.log,objectiveDead:w.objectiveDead,target:w.targetId,destination:w.dest,remaining:w.actors.filter(a=>!a.dead).map(a=>({id:a.id,hp:a.hp,x:a.x,z:a.z})).slice(0,12),ticks}
+ return {class:cls,seed,goal,build:buildIndex,specialization:w.specialization,bar:[w.player.bar.primary,w.player.bar.secondary],outcome:reason,floor:w.floorIndex,maxFloor,highestTier:w.highestChallenge,level:w.player.level,kills:w.metrics.kills,deaths:w.metrics.deaths,dodges:w.metrics.dodges,seconds:w.metrics.activeSeconds,cpuSeconds:(performance.now()-began)/1000,minHpRatio:minHp,saveRounds,floorsVisited:floors.size,tierResults,position:[w.player.x,w.player.z],lastLog:w.log,objectiveDead:w.objectiveDead,target:w.targetId,destination:w.dest,remaining:w.actors.filter(a=>!a.dead).map(a=>({id:a.id,hp:a.hp,x:a.x,z:a.z})).slice(0,12),ticks}
 }
 try{
  const rows=[]
