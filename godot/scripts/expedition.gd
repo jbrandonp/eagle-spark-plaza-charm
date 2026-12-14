@@ -1,0 +1,232 @@
+extends Node3D
+const Expedition = preload("res://scripts/sim/expedition.gd")
+const Movement = preload("res://scripts/sim/movement.gd")
+const Dungeon = preload("res://scripts/sim/dungeon.gd")
+var sim: RefCounted
+var world_root:Node3D
+var player:MeshInstance3D
+var camera:Camera3D
+var camera_offset:Vector3
+var hud:Label
+var status:Label
+var visual_floor:int=0
+var enemy_pool:Array[MeshInstance3D]=[]
+var warning_pool:Array[MeshInstance3D]=[]
+var shot_pool:Array[MeshInstance3D]=[]
+var drop_pool:Array[MeshInstance3D]=[]
+var zone_pool:Array[MeshInstance3D]=[]
+var aim:=Vector2.ZERO
+var enemy_colors:Dictionary={"bone_thrall":"#cbbba4","crypt_bat":"#6d5a78","ash_cultist":"#a25639","grave_brute":"#72614f","mournful_sacristan":"#b58d57"}
+
+func data(name:String)->Variant:
+	return JSON.parse_string(FileAccess.get_file_as_string("res://data/"+name+".json"))
+
+func figure(parent:Node3D,mesh:Mesh,color:Color,unshaded:bool=false)->MeshInstance3D:
+	var visual:=MeshInstance3D.new()
+	visual.mesh=mesh
+	var mat:=StandardMaterial3D.new()
+	mat.albedo_color=color
+	if unshaded:mat.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
+	visual.material_override=mat
+	parent.add_child(visual)
+	return visual
+
+func box(parent:Node3D,size:Vector3,color:Color)->MeshInstance3D:
+	var mesh:=BoxMesh.new()
+	mesh.size=size
+	return figure(parent,mesh,color)
+
+func _ready()->void:
+	sim=Expedition.new(data("campaign"),data("balance"),data("design_v3"),data("classes"),data("floors"),String(Game.class_id),Game.run_seed)
+	var env:=WorldEnvironment.new()
+	var setting:=Environment.new()
+	setting.background_mode=Environment.BG_COLOR
+	setting.background_color=Color("#15141b")
+	setting.ambient_light_source=Environment.AMBIENT_SOURCE_COLOR
+	setting.ambient_light_color=Color("#a3a6bf")
+	setting.ambient_light_energy=0.65
+	env.environment=setting
+	add_child(env)
+	var light:=DirectionalLight3D.new()
+	light.rotation_degrees=Vector3(-55,-30,0)
+	light.light_energy=1.2
+	add_child(light)
+	var colors:Dictionary={"ashen":"#a64c38","lector":"#5288a4","nightwire":"#557f61"}
+	player=box(self,Vector3(0.7,1.3,0.7),Color(colors[sim.class_id]))
+	camera=Camera3D.new()
+	add_child(camera)
+	camera.projection=Camera3D.PROJECTION_ORTHOGONAL
+	camera.size=18
+	camera.rotation_degrees=Vector3(-52,45,0)
+	camera_offset=camera.basis.z*18
+	camera.make_current()
+	for i in range(40):
+		var actor_mesh:=CapsuleMesh.new()
+		actor_mesh.radius=0.38
+		actor_mesh.height=1.4
+		enemy_pool.append(figure(self,actor_mesh,Color("#cbbba4")))
+		drop_pool.append(box(self,Vector3(0.3,0.3,0.3),Color("#d4a017")))
+	for i in range(24):
+		var disc:=CylinderMesh.new()
+		disc.top_radius=1
+		disc.bottom_radius=1
+		disc.height=0.025
+		warning_pool.append(figure(self,disc,Color("#dc5148"),true))
+	for i in range(32):
+		var sphere:=SphereMesh.new()
+		sphere.radius=0.15
+		sphere.height=0.3
+		shot_pool.append(figure(self,sphere,Color("#f29f65"),true))
+	for i in range(12):
+		var disc:=CylinderMesh.new()
+		disc.top_radius=1
+		disc.bottom_radius=1
+		disc.height=0.02
+		zone_pool.append(figure(self,disc,Color("#9c5730"),true))
+	var ui:=CanvasLayer.new()
+	add_child(ui)
+	hud=Label.new()
+	hud.position=Vector2(24,20)
+	hud.add_theme_font_size_override("font_size",22)
+	ui.add_child(hud)
+	status=Label.new()
+	status.position=Vector2(24,126)
+	ui.add_child(status)
+	var actions:=HBoxContainer.new()
+	actions.position=Vector2(24,200)
+	ui.add_child(actions)
+	for action in [["Équiper le meilleur","equip"],["+ Sort 1","primary"],["+ Sort 2","secondary"],["Serment du fer","vow"]]:
+		var button:=Button.new()
+		button.text=action[0]
+		button.pressed.connect(menu_action.bind(action[1]))
+		actions.add_child(button)
+	rebuild_floor()
+	update_visuals()
+
+func menu_action(action:String)->void:
+	match action:
+		"equip":sim.equip_best()
+		"primary":sim.upgrade(true)
+		"secondary":sim.upgrade(false)
+		"vow":
+			if sim.kills==0:sim.vow=not sim.vow
+
+func p3(at:Vector2,y:float=0)->Vector3:
+	return Vector3(at.x,y,at.y)
+
+func rebuild_floor()->void:
+	visual_floor=sim.floor_index
+	if is_instance_valid(world_root):
+		remove_child(world_root)
+		world_root.queue_free()
+	world_root=Node3D.new()
+	add_child(world_root)
+	var tiles:PackedByteArray=sim.tiles
+	var coords:Array[Vector2i]=[]
+	for z in range(Dungeon.SIZE):
+		for x in range(Dungeon.SIZE):
+			var t:=Vector2i(x,z)
+			if Dungeon.walkable(tiles,t):coords.append(t)
+	var multimesh:=MultiMesh.new()
+	multimesh.transform_format=MultiMesh.TRANSFORM_3D
+	var mesh:=BoxMesh.new()
+	mesh.size=Vector3(1.96,0.2,1.96)
+	multimesh.mesh=mesh
+	multimesh.instance_count=coords.size()
+	for i in range(coords.size()):
+		multimesh.set_instance_transform(i,Transform3D(Basis.IDENTITY,p3(Expedition.center(coords[i]),-0.1)))
+	var visual:=MultiMeshInstance3D.new()
+	visual.multimesh=multimesh
+	var mat:=StandardMaterial3D.new()
+	var palette:Array[Color]=[Color("#36373d"),Color("#39323c"),Color("#40312c"),Color("#31323b")]
+	mat.albedo_color=palette[visual_floor-1]
+	visual.material_override=mat
+	world_root.add_child(visual)
+	var gate:=box(world_root,Vector3(1.5,0.12,1.5),Color("#a68145"))
+	gate.position=p3(Expedition.center(sim.plan["boss"]),0.04)
+	player.position=p3(sim.pos,0.65)
+	camera.position=player.position+camera_offset
+
+func tint(visual:MeshInstance3D,color:Color)->void:
+	var mat:StandardMaterial3D=visual.material_override
+	mat.albedo_color=color
+
+func update_visuals()->void:
+	player.position=p3(sim.pos,0.65)
+	player.rotation.y=atan2(-sim.facing.x,-sim.facing.y)
+	for i in range(enemy_pool.size()):
+		var visual:=enemy_pool[i]
+		visual.visible=i<sim.enemies.size() and float(sim.enemies[i]["hp"])>0
+		if not visual.visible:continue
+		var e:Dictionary=sim.enemies[i]
+		visual.position=p3(e["pos"],0.7)
+		visual.scale=Vector3.ONE*(1.7 if e["rank"]=="boss" else 1.15 if e["rank"]=="guardian" else 1.0)
+		tint(visual,Color(enemy_colors.get(e["kind"],"#cbbba4")))
+	for i in range(warning_pool.size()):
+		var visual:=warning_pool[i]
+		visual.visible=i<sim.warnings.size()
+		if not visual.visible:continue
+		var w:Dictionary=sim.warnings[i]
+		var size:float=float(w["radius"])
+		var at:Vector2=w["pos"]
+		if w["shape"]=="line" or w["shape"]=="projectile":
+			var dir:Vector2=w["direction"]
+			var length:float=4 if w["shape"]=="line" else 7
+			visual.position=p3(at+dir*length/2,0.035)
+			visual.scale=Vector3(0.6,1,length/2)
+			visual.rotation.y=atan2(dir.x,dir.y)
+		else:
+			visual.position=p3(at,0.035)
+			visual.scale=Vector3(size,1,size)
+			visual.rotation.y=0
+		var progress:float=1-float(w["left"])/maxf(0.01,float(w["delay"]))
+		tint(visual,Color("#b93631").lerp(Color("#ffe0b0"),clampf(progress,0,1)))
+	for i in range(shot_pool.size()):
+		var visual:=shot_pool[i]
+		visual.visible=i<sim.projectiles.size()
+		if visual.visible:visual.position=p3(sim.projectiles[i]["pos"],0.55)
+	for i in range(zone_pool.size()):
+		var visual:=zone_pool[i]
+		visual.visible=i<sim.zones.size()
+		if visual.visible:
+			var zone:Dictionary=sim.zones[i]
+			visual.position=p3(zone["pos"],0.02)
+			visual.scale=Vector3(float(zone["radius"]),1,float(zone["radius"]))
+	for i in range(drop_pool.size()):
+		var visual:=drop_pool[i]
+		visual.visible=i<sim.drops.size()
+		if visual.visible:
+			var drop:Dictionary=sim.drops[i]
+			visual.position=p3(drop["pos"],0.25)
+			tint(visual,Color("#ff7a18" if int(drop["rarity"])==4 else "#d4a017" if int(drop["gold"])>0 else "#93b7d9"))
+	var skill:Dictionary=sim.rules["skills"][sim.class_id]
+	hud.text="%s • %s • niv. %d • %d or\nVie %d/%d | Mana %d/%d | Souffle %d\n%s (%.1fs) • %s (%.1fs) • %s"%[sim.floors[sim.floor_index-1]["name"],sim.class_id,sim.level,sim.gold,sim.hp,sim.max_hp,sim.mana,sim.max_mana,sim.stamina,skill["primary"]["name"],sim.primary_cd,skill["secondary"]["name"],sim.secondary_cd,sim.weapon_name]
+	status.text="%s\nSac %d | Fioles %d/%d | Gestes %d | %s\nZQSD/WASD • clic gauche : cible/déplacement • clic droit : sort • E : geste • Espace • F • Échap"%[sim.message,sim.inventory.size(),sim.potions[0],sim.potions[1],sim.skill_points,"Serment actif" if sim.vow else "Sans serment"]
+
+func cursor()->Vector2:
+	var origin:=camera.project_ray_origin(get_viewport().get_mouse_position())
+	var dir:=camera.project_ray_normal(get_viewport().get_mouse_position())
+	if absf(dir.y)<0.001:return sim.pos
+	var p:=origin+dir*(-origin.y/dir.y)
+	return Vector2(p.x,p.z)
+
+func _physics_process(delta:float)->void:
+	var axis:=Vector2(Input.get_axis("move_left","move_right"),Input.get_axis("move_back","move_forward"))
+	var wish:=Movement.wish(camera.global_transform.basis,axis)
+	aim=cursor()
+	sim.tick(delta,Vector2(wish.x,wish.z),aim,false,Input.is_action_just_pressed("skill_primary"),Input.is_action_just_pressed("skill_secondary"),Input.is_action_just_pressed("dodge"))
+	if Input.is_action_just_pressed("potion_1"):sim.potion(0)
+	if Input.is_action_just_pressed("potion_2"):sim.potion(1)
+	if Input.is_action_just_pressed("interact"):
+		var previous:int=sim.floor_index
+		var dead:bool=sim.outcome=="dead"
+		sim.interact()
+		if previous!=sim.floor_index or dead:rebuild_floor()
+	if Input.is_action_just_pressed("pause"):
+		get_tree().change_scene_to_file("res://scenes/town.tscn")
+		return
+	update_visuals()
+	camera.position=camera.position.lerp(player.position+camera_offset,1.0-exp(-delta/0.12))
+
+func _unhandled_input(event:InputEvent)->void:
+	if event is InputEventMouseButton and event.pressed and event.button_index==MOUSE_BUTTON_LEFT:sim.set_click(cursor())

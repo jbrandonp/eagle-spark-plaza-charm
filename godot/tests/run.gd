@@ -4,6 +4,7 @@ const Movement = preload("res://scripts/sim/movement.gd")
 const Design = preload("res://scripts/sim/design.gd")
 const Arena = preload("res://scripts/sim/arena.gd")
 const Dungeon = preload("res://scripts/sim/dungeon.gd")
+const Expedition = preload("res://scripts/sim/expedition.gd")
 var failures: int = 0
 
 func check(condition: bool, label: String) -> void:
@@ -73,5 +74,25 @@ func _initialize() -> void:
 				if spawn["rank"]=="boss" or spawn["rank"]=="guardian":objectives+=1
 			check(objectives==1,"native unique objective")
 			check(plan["spawns"].size()<=40,"native spawn cap")
+	var campaign:Dictionary=JSON.parse_string(FileAccess.get_file_as_string("res://data/campaign.json"))
+	for selected in ["ashen","lector","nightwire"]:
+		var run:=Expedition.new(campaign,balance,design,classes,floors,selected,12)
+		check(run.floor_index==1 and run.hp==run.max_hp,"native expedition starts")
+		check(run.enemies.size()>0,"native expedition populated")
+		run.pos=Expedition.center(run.plan["boss"])
+		run.interact()
+		check(run.floor_index==1,"native exit locked")
+		var guardian:Dictionary={}
+		for enemy in run.enemies:
+			if enemy["rank"]=="guardian":guardian=enemy;break
+		check(not guardian.is_empty(),"native guardian exists")
+		run.hit_enemy(guardian,10000,"physical",false)
+		check(run.objective_dead and run.drops.size()>0,"native guardian reward")
+		run.interact()
+		check(run.floor_index==2,"native descent after guardian")
+		run.tick(1.0/60,Vector2.ZERO,run.pos,false,false,false,true)
+		check(run.immunity>0 and run.stamina<100,"native dodge")
+		run.gold=101;run.outcome="dead";run.interact()
+		check(run.gold==90 and run.floor_index==2 and run.outcome=="play","native restart")
 	print("Godot foundation checks; failures: ", failures)
 	quit(1 if failures else 0)

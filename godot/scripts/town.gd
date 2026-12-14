@@ -50,7 +50,7 @@ func _ready() -> void:
 	var ui := CanvasLayer.new()
 	add_child(ui)
 	var label := Label.new()
-	label.text = "Veyre — prototype 3D | ZQSD / WASD / flèches | F : combat | G : exploration"
+	label.text = "Veyre — prototype 3D | ZQSD / WASD / flèches | F : combat | G : exploration | N : expédition | 1/2/3 : classe"
 	label.position = Vector2(24, 24)
 	ui.add_child(label)
 
@@ -70,6 +70,12 @@ func _add_box(body: CollisionObject3D, size: Vector3, color: Color) -> void:
 	body.add_child(collider)
 
 func _physics_process(delta: float) -> void:
+	if Input.is_action_just_pressed("potion_1"):Game.class_id=&"ashen"
+	if Input.is_action_just_pressed("potion_2"):Game.class_id=&"lector"
+	if Input.is_physical_key_pressed(KEY_3):Game.class_id=&"nightwire"
+	if Input.is_action_just_pressed("lab_expedition"):
+		get_tree().change_scene_to_file("res://scenes/expedition.tscn")
+		return
 	if Input.is_action_just_pressed("lab_dungeon"):
 		get_tree().change_scene_to_file("res://scenes/dungeon_lab.tscn")
 		return
