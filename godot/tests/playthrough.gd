@@ -51,8 +51,10 @@ func attempt(selected:String,seed_value:int,vow:bool,extended:bool=false,build_i
 	var completed:int=0
 	var target:Dictionary={}
 	var desired:Array=[]
+	var preferred_bar:Array=[]
 	if build_index>=0:
 		var trees:Array={"ashen":["Entaille","Rempart","Cri"],"lector":["Sceau","Ruine","Maléfice"],"nightwire":["Lame","Trait","Alchimie"]}[selected]
+		preferred_bar={"ashen":[["ashen_cleave","ashen_execute"],["ashen_cleave","ashen_posture"],["ashen_shatter","ashen_hunt"]],"lector":[["lector_bolt","lector_name"],["lector_ember","lector_frost"],["lector_mark","lector_erase"]],"nightwire":[["night_cut","night_backstab"],["night_knife","night_fan"],["night_vial","night_oil"]]}[selected][build_index]
 		for skill in sim.catalog["skills"]:
 			if skill["classId"]==selected and skill["tree"]==trees[build_index]:desired.append(skill["id"])
 	for i in range(60000 if extended else 27000):
@@ -65,22 +67,25 @@ func attempt(selected:String,seed_value:int,vow:bool,extended:bool=false,build_i
 			sim.interact();previous_floor=0
 		if previous_floor!=sim.floor_index:
 			previous_floor=sim.floor_index;sim.vow=vow
+			if build_index>=0 and sim.level>=7:
+				var path_id:String={"ashen":["bourreau","sentinelle","heraut"],"lector":["incendiaire","architecte","anatheme"],"nightwire":["duelliste","aiguille","distillateur"]}[selected][build_index]
+				sim.choose_specialization(path_id)
 			for p in range(2):
 				for j in range(2):sim.buy_potion(p)
 		if i%30==0:
 			while sim.skill_points>0:
 				var prior:int=sim.skill_points
 				if not desired.is_empty():
-					for id in desired:
+					for id in preferred_bar+desired:
 						if int(sim.ranks.get(id,0))==0 and sim.learn(id):break
 					if sim.skill_points==prior:
 						for id in desired:
 							if sim.learn(id):break
-					for id in desired:
+					for slot in range(2):
+						var id:String=preferred_bar[slot]
 						var skill:=Expedition.Catalog.by_id(sim.catalog["skills"],id)
-						if int(sim.ranks.get(id,0))>0 and skill["passive"]=="" and skill["delivery"]!="self" and (skill["tags"].is_empty() or skill["tags"].any(func(tag:String)->bool:return sim.gear["tags"].has(tag))):
-							if sim.selected_skills[1]!=id:sim.assign_skill(id,0)
-							break
+						if int(sim.ranks.get(id,0))>0 and (skill["tags"].is_empty() or skill["tags"].any(func(tag:String)->bool:return sim.gear["tags"].has(tag))):
+							sim.assign_skill(id,slot)
 					if sim.skill_points<prior:continue
 				sim.upgrade(selected=="ashen" or selected=="nightwire")
 				if sim.skill_points==prior:sim.upgrade(selected=="lector")
@@ -102,14 +107,16 @@ func attempt(selected:String,seed_value:int,vow:bool,extended:bool=false,build_i
 		var avoid:=dangerous(sim)
 		var basic:bool=not target.is_empty() and float(target.get("hp",0))>0 and sim.pos.distance_to(aim)<float(sim.gear["range"])+0.18
 		var primary:bool=not sim.objective_dead and can_cast(sim,true,aim)
-		var secondary:bool=not sim.objective_dead and not primary and can_cast(sim,false,aim)
+		var secondary:bool=not sim.objective_dead and can_cast(sim,false,aim)
+		if primary and secondary and sim.skill_def(false)["delivery"]=="self":primary=false
+		else:secondary=secondary and not primary
 		var start:int=Time.get_ticks_usec()
 		sim.tick(dt,avoid,aim,basic and not primary and not secondary,primary,secondary,avoid.length()>0.1 and sim.stamina>=25)
 		if i%10==0:samples.append(float(Time.get_ticks_usec()-start)/1000.0)
 		if avoid.length()>0.1 and not target.is_empty() and float(target.get("hp",0))>0:sim.set_click(target["pos"])
 		if not is_finite(sim.hp) or not sim.valid_position(sim.pos):return {"error":"invalid simulation state","class":selected,"seed":seed_value,"vow":vow}
 	samples.sort()
-	return {"class":selected,"build":build_index,"extended":extended,"seed":seed_value,"vow":vow,"outcome":sim.outcome,"floors_cleared":completed,"level":sim.level,"seconds":snappedf(sim.seconds,0.1),"deaths":sim.deaths,"kills":sim.kills,"potions":sim.run_potions,"dodges":sim.run_dodges,"damage":snappedf(sim.run_damage,0.1),"steps":steps,"cpu_seconds":float(Time.get_ticks_usec()-begin)/1000000.0,"p95_tick_ms":samples[floori((samples.size()-1)*0.95)] if not samples.is_empty() else 0.0}
+	return {"class":selected,"build":build_index,"bar":sim.selected_skills.duplicate(),"specialization":sim.specialization,"extended":extended,"seed":seed_value,"vow":vow,"outcome":sim.outcome,"floors_cleared":completed,"level":sim.level,"seconds":snappedf(sim.seconds,0.1),"deaths":sim.deaths,"kills":sim.kills,"potions":sim.run_potions,"dodges":sim.run_dodges,"damage":snappedf(sim.run_damage,0.1),"steps":steps,"cpu_seconds":float(Time.get_ticks_usec()-begin)/1000000.0,"p95_tick_ms":samples[floori((samples.size()-1)*0.95)] if not samples.is_empty() else 0.0}
 
 func run_matrix()->void:
 	var full:bool=OS.get_cmdline_user_args().has("--full")

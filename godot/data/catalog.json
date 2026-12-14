@@ -987,11 +987,11 @@
         "sword",
         "unarmed"
       ],
-      "weaponScale": 0.8,
+      "weaponScale": 1.1,
       "flat": null,
       "stamina": 14,
       "mana": 0,
-      "cooldown": 5,
+      "cooldown": 3.2,
       "range": 2,
       "arc": 80,
       "radius": 2,
@@ -1018,7 +1018,7 @@
       "classId": "ashen",
       "tree": "Cri",
       "name": "Brisure",
-      "desc": "Coup qui étourdit 0,6 s.",
+      "desc": "Coup de brisure : étourdit 0,6 s et ouvre une fenêtre.",
       "delivery": "arc",
       "unlock": 3,
       "maxRank": 5

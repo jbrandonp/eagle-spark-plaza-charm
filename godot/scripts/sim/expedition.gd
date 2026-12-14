@@ -530,10 +530,10 @@ func launch(at:Vector2,direction:Vector2,speed:float,distance:float,raw:float,ki
 	if projectiles.size()>=32:return
 	projectiles.append({"pos":at,"direction":direction,"speed":speed,"left":distance,"damage":raw,"type":kind,"friendly":friendly,"bleed":bleed})
 
-func announce(e:Dictionary,at:Vector2,shape:String,direction:Vector2,radius:float,delay:float)->void:
+func announce(e:Dictionary,at:Vector2,shape:String,direction:Vector2,radius:float,delay:float,damage_scale:float=1.0,override_type:String="")->void:
 	if warnings.size()>=24:return
 	var def:Dictionary=rules["enemies"][e["kind"]]
-	warnings.append({"source":int(e["id"]),"pos":at,"shape":shape,"direction":direction,"radius":radius,"delay":delay,"left":delay,"damage":float(e["damage"]),"type":def["type"]})
+	warnings.append({"source":int(e["id"]),"pos":at,"shape":shape,"direction":direction,"radius":radius,"delay":delay,"left":delay,"damage":float(e["damage"])*damage_scale,"type":override_type if override_type!="" else def["type"]})
 
 func ai(e:Dictionary,dt:float)->void:
 	if float(e["hp"])<=0:return
@@ -611,25 +611,27 @@ func boss_patterns(e:Dictionary,dt:float)->void:
 		bell_timer=2.0 if ratio<0.7 else 2.4
 		if e["kind"]=="tide_warden":
 			announce(e,e["pos"],"line",Vector2(e["pos"]).direction_to(pos),1.4,0.7)
-		elif e["kind"]=="hollow_regent" and ratio<0.7:
-			announce(e,pos,"circle",Vector2.ZERO,2.0,0.65)
-			announce(e,e["pos"],"line",Vector2(e["pos"]).direction_to(pos),1.4,0.8)
+		elif e["kind"]=="hollow_regent":
+			bell_timer=2.8 if ratio<0.35 else 3.1
+			if ratio<0.7 and rng.randf()<0.5:
+				announce(e,e["pos"],"line",Vector2(e["pos"]).direction_to(pos),1.4,0.9,0.9,"shadow")
+			else:announce(e,pos,"circle",Vector2.ZERO,1.65,0.9,0.8,"shadow")
 		else:announce(e,pos,"circle",Vector2.ZERO,1.6,0.55)
 	if ratio<0.7:
 		spike_timer-=dt
 		if spike_timer<=0:
-			spike_timer=5
-			for i in range(3):
+			spike_timer=6.5 if e["kind"]=="hollow_regent" else 5.0
+			for i in range(2 if e["kind"]=="hollow_regent" else 3):
 				var location:=pos+Vector2(rng.randf_range(-3,3),rng.randf_range(-3,3))
-				if valid_position(location,0.0):announce(e,location,"circle",Vector2.ZERO,1.0,0.45)
+				if valid_position(location,0.0):announce(e,location,"circle",Vector2.ZERO,1.0,0.7 if e["kind"]=="hollow_regent" else 0.45,0.7 if e["kind"]=="hollow_regent" else 1.0,"shadow" if e["kind"]=="hollow_regent" else "")
 	if ratio<0.35:
 		summon_timer-=dt
 		if summon_timer<=0:
-			summon_timer=8
+			summon_timer=10 if e["kind"]=="hollow_regent" else 8
 			var alive:int=0
 			for other in enemies:
 				if bool(other["summoned"]) and float(other["hp"])>0:alive+=1
-			for i in range(mini(2,4-alive)):
+			for i in range(mini(1,2-alive) if e["kind"]=="hollow_regent" else mini(2,4-alive)):
 				var location:Vector2=Vector2(e["pos"])+Vector2(1.5 if i==0 else -1.5,0)
 				if valid_position(location):spawn_enemy("bone_thrall","normal",location,true)
 

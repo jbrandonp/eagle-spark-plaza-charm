@@ -376,7 +376,7 @@ export const SKILLS: SkillDef[] = [
   skill({ id: "ashen_riposte", classId: "ashen", tree: "Rempart", name: "Riposte", desc: "Passif. 20 % de renvoyer la moitié d’un coup physique.", delivery: "self", passive: "riposte", cooldown: 0 }),
   skill({ id: "ashen_second_wind", classId: "ashen", tree: "Rempart", name: "Second souffle", desc: "Passif. Un mort te rend 8 % de vie.", delivery: "self", passive: "second_wind", cooldown: 0 }),
   skill({ id: "ashen_hunt", classId: "ashen", tree: "Cri", name: "Cri de chasse", desc: "+20 % vitesse d’attaque, 6 s.", delivery: "self", mana: 10, cooldown: 8, buff: no("hunt", { as: 0.2 }) }),
-  skill({ id: "ashen_shatter", classId: "ashen", tree: "Cri", name: "Brisure", desc: "Coup qui étourdit 0,6 s.", delivery: "arc", tags: ["axe", "mace", "sword", "unarmed"], weaponScale: 0.8, stamina: 14, cooldown: 5, range: 2, arc: 80, status: no("stun", { stun: 0.6 }) }),
+  skill({ id: "ashen_shatter", classId: "ashen", tree: "Cri", name: "Brisure", desc: "Coup de brisure : étourdit 0,6 s et ouvre une fenêtre.", delivery: "arc", tags: ["axe", "mace", "sword", "unarmed"], weaponScale: 1.1, stamina: 14, cooldown: 3.2, range: 2, arc: 80, status: no("stun", { stun: 0.6 }) }),
   skill({ id: "ashen_banner", classId: "ashen", tree: "Cri", name: "Bannière", desc: "Zone plantée : +10 % dégâts subis, 8 s.", delivery: "zone", mana: 16, cooldown: 12, range: 3, radius: 3.2, lifetime: 8, tick: 1, delay: 0.2, status: no("mark", { taken: 0.1, dps: 0 }) }),
   skill({ id: "ashen_vaultcry", classId: "ashen", tree: "Cri", name: "Cri du caveau", desc: "Peur autour de toi, 1,2 s.", delivery: "nova", mana: 18, cooldown: 14, radius: 4, status: no("fear", { fear: 1.2 }) }),
 

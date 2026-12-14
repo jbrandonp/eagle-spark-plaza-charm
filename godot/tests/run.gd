@@ -192,5 +192,14 @@ func _initialize() -> void:
 	actor_visual.configure("crypt_bat")
 	check(actor_visual.rig.get_bone_count()==3,"bat rig")
 	actor_visual.free()
+	var regent:=Expedition.new(campaign,balance,design,classes,floors,"ashen",22)
+	regent.floor_index=4;regent.outcome="win";regent.continue_campaign();regent.load_floor(8)
+	var regent_enemy:Dictionary={}
+	for e in regent.enemies:
+		if e["rank"]=="boss":regent_enemy=e;break
+	regent_enemy["hp"]=float(regent_enemy["max_hp"])*0.5
+	regent.bell_timer=0;regent.spike_timer=99;regent.summon_timer=99
+	regent.boss_patterns(regent_enemy,0.1)
+	check(regent.warnings.size()==1 and float(regent.warnings[0]["delay"])>=0.9,"Regent announces a single readable special attack")
 	print("Godot foundation checks; failures: ", failures)
 	quit(1 if failures else 0)
