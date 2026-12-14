@@ -50,6 +50,10 @@ jobs:
           dist-native/shadows-of-the-abyss.x86_64 --headless --quit-after 600 -- --smoke-expedition | tee dist-native/linux-smoke.log
           grep -F NATIVE_EXPEDITION_SMOKE_OK dist-native/linux-smoke.log
           if grep -F "SCRIPT ERROR" dist-native/linux-smoke.log; then exit 1; fi
+          cp docs/distribution/PLAYER_GUIDE_FR.md dist-native/LISEZ-MOI.md
+          cp docs/distribution/QA_FORM.md dist-native/FICHE-TEST.md
+          cp docs/distribution/GODOT-LICENSE.txt docs/distribution/GODOT-COPYRIGHT.txt dist-native/
+          printf '%s\n' "${GITHUB_SHA}" > dist-native/BUILD-COMMIT.txt
           (cd dist-native && sha256sum shadows-of-the-abyss.* > SHA256SUMS.txt)
       - uses: actions/upload-artifact@v4
         with:
