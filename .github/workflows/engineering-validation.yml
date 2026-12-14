@@ -24,6 +24,7 @@ jobs:
       - run: npm ci
         id: deps
       - run: node scripts/native-content.mjs --check
+      - run: node scripts/sync-muse-content.mjs
       - run: node scripts/test-content-roundtrip.mjs
       - run: node scripts/validate-native-domains.mjs
       - run: node scripts/validate-audio.mjs

@@ -1,6 +1,6 @@
 export type DamageType = "physical" | "fire" | "cold" | "lightning" | "poison" | "shadow"
 export type Rarity = "normal" | "magic" | "rare" | "epic" | "legendary"
-export type ClassId = "ashen" | "lector" | "nightwire"
+export type ClassId = "ashen" | "lector" | "nightwire" | "vigile"
 export type Slot =
   | "weapon"
   | "offhand"
@@ -124,6 +124,7 @@ export type Item = {
   ilvl: number
   affixes: { id: string; value: number }[]
   uniqueId: string | null
+  sigil?: "ward" | "choir" | "thread"
 }
 
 export type StatusInst = {

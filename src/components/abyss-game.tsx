@@ -1,9 +1,12 @@
+import {NATIVE_CRAFT} from "@/game/muse-content"
+import {atForge,SETS,CONTRACTS,chooseContract,claimContract,contractProgress,chooseSpecialization,salvage,forge,inscribe,type ContractId,type SigilId} from "@/game/rpg"
 import { useEffect, useRef, useState } from "react"
 import { audioFrame, blip, resetAudioState, unlockAudio } from "@/game/audio"
 import {
   AFFIX_MAP,
   BASE_MAP,
   CLASSES,
+  ENEMIES,
   FLOORS,
   MUTATORS,
   RARITY_COLOR,
@@ -32,6 +35,7 @@ import {
   transferGold,
   clickAt,
   createWorld,
+  startChallenge,
   derive,
   descend,
   nextDescent,
@@ -246,7 +250,7 @@ export function AbyssGame() {
 
   function start(classId: ClassId, seed: number, saved?: SaveBlob) {
     unlockAudio()
-    const world = saved ? applySave(saved) : createWorld(classId, seed)
+    const world = saved ? applySave(saved) : createWorld(classId, seed,true)
     loadSettings(world)
     if(world.sfx)blip(180,0.12,0.05,"triangle")
     worldRef.current = world
@@ -298,9 +302,9 @@ export function AbyssGame() {
             <p className="font-display text-gold text-lg tracking-wide">Descente de Veyre</p>
             <h1 className="font-display text-5xl leading-none sm:text-7xl">Ombres de l’Abîme</h1>
             <p className="max-w-xl text-muted">
-              Quatre étages sous le cimetière. Les coups se lisent au sol. Le butin change la main. La graine se partage.
+              Dix étages sous le cimetière. Les coups se lisent au sol. Le butin change la main. La graine se partage.
             </p>
-            <div className="grid gap-3 sm:grid-cols-3">
+            <div className="grid gap-3 sm:grid-cols-2">
               {(Object.keys(CLASSES) as ClassId[]).map((id) => {
                 const c = CLASSES[id]
                 const on = klass === id
@@ -445,17 +449,17 @@ export function AbyssGame() {
                   const next = nextDescent(world)
                   const mutator = MUTATORS.find(m => m.id === next?.mutator)
                   return next && <div>
-                    <p className="text-sm text-gold">Étage {next.index} / 4</p>
+                    <p className="text-sm text-gold">Étage {next.index} / {world.challengeTier>0?8:world.campaignLength}{world.challengeTier>0?` · Épreuve ${world.challengeTier}/20`:""}</p>
                     <h2 className="font-display text-4xl">{FLOORS[next.index - 1]?.name}</h2>
                     <p className="mt-3 italic text-gold">{FLOOR_INTROS[next.index - 1]}</p>
                     <p className="mt-2">{FLOOR_INTENT[next.index - 1]}</p>
                     <p className="mt-2 text-gold">{mutator?.name ?? "Sans mutateur"}</p>
                     <p className="text-muted">{mutator?.line ?? "Aucune malédiction supplémentaire."}</p>
                     <div className="mt-4 border border-gold/40 p-3"><p className="text-gold font-display text-xl">Serment du fer (facultatif)</p><p className="text-sm">Subis 20 % de dégâts supplémentaires durant cet étage. Reçois 25 % d’or de plus sur les ennemis et +25 points de découverte magique.</p></div>
-                    <div className="mt-4 flex flex-wrap gap-2"><button className="btn btn-blood" onClick={() => { descend(world); bump(n => n + 1) }}>Descendre</button><button className="btn btn-gold" onClick={() => { descend(world,true); bump(n => n + 1) }}>Prêter serment</button><button className="btn" onClick={() => close(world, bump)}>Revenir</button></div>
+                    <div className="mt-4 flex flex-wrap gap-2"><button className="btn btn-blood" onClick={() => { descend(world); bump(n => n + 1) }}>Descendre</button><button className="btn btn-gold" onClick={() => { descend(world,true); bump(n => n + 1) }}>Prêter serment</button>{world.floorIndex===8&&world.challengeTier===0&&world.campaignLength===10&&<button className="btn" onClick={()=>{if(startChallenge(world)){writeSave(world);bump(n=>n+1)}}}>Épreuves (acte IV facultatif)</button>}<button className="btn" onClick={() => close(world, bump)}>Revenir</button></div>
                   </div>
                 })()}
-                {world.overlay==="lore"&&world.currentLore&&LORE_MAP[world.currentLore]&&<div><p className="text-gold text-sm">Fragment de Veyre · {world.loreSeen.length}/12</p><h2 className="font-display text-4xl">{LORE_MAP[world.currentLore]!.title}</h2><p className="mt-4 text-lg">{LORE_MAP[world.currentLore]!.body}</p><button className="btn mt-4" onClick={()=>close(world,bump)}>Refermer</button></div>}
+                {world.overlay==="lore"&&world.currentLore&&LORE_MAP[world.currentLore]&&<div><p className="text-gold text-sm">Fragment de Veyre · {world.loreSeen.length}/{world.campaignLength===10?18:12}</p><h2 className="font-display text-4xl">{LORE_MAP[world.currentLore]!.title}</h2><p className="mt-4 text-lg">{LORE_MAP[world.currentLore]!.body}</p><button className="btn mt-4" onClick={()=>close(world,bump)}>Refermer</button></div>}
                 {world.overlay === "pause" && (
                   <Pause
                     world={world}
@@ -530,14 +534,16 @@ export function AbyssGame() {
           {world.mode === "win" && (
             <div className="absolute inset-0 flex items-center justify-center bg-bg/80 p-6">
               <div className="panel max-w-md p-6">
-                <h2 className="font-display text-5xl">La cloche se tait</h2>
-                <p className="mt-2">Quatre étages. Un nom en moins dans le clocher. Veyre n’a pas changé.</p>
+                <h2 className="font-display text-5xl">{world.challengeTier?`Palier ${world.challengeTier} vaincu`:"Les noms sont rendus"}</h2>
+                <p className="mt-2">Veyre se souviendra de ton expédition.</p>
+                {world.campaignLength===10&&world.challengeTier<20&&<button className="btn btn-blood mt-2" onClick={()=>{if(startChallenge(world)){writeSave(world);bump(n=>n+1)}}}>Épreuve {world.challengeTier+1}/20</button>}
+                <button className="btn mt-2" onClick={()=>{writeSave(world);bump(n=>n+1)}}>Sauver la victoire</button>
                 <RunSummary world={world} />
                 <button
                   className="btn btn-gold mt-4"
                   onClick={() => {
                     world.mode = "play"
-                    world.cleared[4] = true
+                    world.cleared[world.floorIndex] = true
                     enterTown(world)
                     bump((n) => n + 1)
                   }}
@@ -626,8 +632,8 @@ function RunSummary({ world }: { world: World }) {
   const m = world.metrics
   const minutes = Math.floor(m.activeSeconds / 60)
   const seconds = Math.floor(m.activeSeconds % 60)
-  const rows = [["Temps actif en donjon",`${minutes}:${String(seconds).padStart(2,"0")}`],["Ennemis vaincus",m.kills],["Gardiens / boss",`${m.guardians} / ${m.bosses}`],["Dégâts reçus",Math.round(m.damageTaken)],["Morts / replis",`${m.deaths} / ${m.retreats}`],["Esquives",m.dodges],["Fioles utilisées",m.potions],["Or ramassé",m.goldCollected]]
-  return <section className="mt-4"><h3 className="font-display text-xl text-gold">Chronique de la descente</h3><dl className="mt-2 grid grid-cols-2 gap-2 text-sm">{rows.map(([name,value])=><div key={name}><dt className="text-muted">{name}</dt><dd>{value}</dd></div>)}</dl></section>
+  const rows = [["Essence",world.essence],["Épreuve maximale",world.highestChallenge],["Temps actif en donjon",`${minutes}:${String(seconds).padStart(2,"0")}`],["Ennemis vaincus",m.kills],["Gardiens / boss",`${m.guardians} / ${m.bosses}`],["Dégâts reçus",Math.round(m.damageTaken)],["Morts / replis",`${m.deaths} / ${m.retreats}`],["Esquives",m.dodges],["Fioles utilisées",m.potions],["Or ramassé",m.goldCollected]]
+  return <section className="mt-4"><h3 className="font-display text-xl text-gold">Chronique de la descente</h3><dl className="mt-2 grid grid-cols-2 gap-2 text-sm">{rows.map(([name,value])=><div key={name}><dt className="text-muted">{name}</dt><dd>{value}</dd></div>)}</dl><details className="mt-3"><summary className="text-gold">Bestiaire</summary>{Object.entries(world.bestiary).map(([id,count])=><p key={id}>{ENEMIES[id]?.name}: {count}</p>)}</details></section>
 }
 
 function Pause({
@@ -655,7 +661,7 @@ function Pause({
       </div>
       <SaveTransfer world={world}/>
       <RunSummary world={world} />
-      <details className="mt-4"><summary className="text-gold">Registre des morts · {world.loreSeen.length}/12</summary>{world.loreSeen.map(id=>LORE_MAP[id]).filter(Boolean).map(l=><div key={l!.id} className="mt-2"><p>{l!.title}</p><p className="text-sm text-muted">{l!.body}</p></div>)}</details>
+      <details className="mt-4"><summary className="text-gold">Registre des morts · {world.loreSeen.length}/{world.campaignLength===10?18:12}</summary>{world.loreSeen.map(id=>LORE_MAP[id]).filter(Boolean).map(l=><div key={l!.id} className="mt-2"><p>{l!.title}</p><p className="text-sm text-muted">{l!.body}</p></div>)}</details>
       <label className="mt-4 flex items-center gap-2">
         <input type="checkbox" checked={world.thick} onChange={(e) => { world.thick = e.target.checked;storeSettings(world) }} />
         Télégraphes épais
@@ -696,6 +702,10 @@ function Inventory({ world, town, onChange, onClose }: { world: World; town: boo
         <h2 className="font-display text-4xl">Sac</h2>
         <button className="btn" onClick={onClose}>Fermer</button>
       </div>
+      <p className="mt-2 text-gold">Essence : {world.essence} · voie : {NATIVE_CRAFT.specializations.find(s=>s.id===world.specialization)?.name??"aucune"}</p>
+      {atForge(world)&&<details className="mt-2"><summary className="text-gold">Forge et voies avancées</summary><p className="text-sm text-muted">Niveau 7 et 3 rangs dans la voie pour choisir une spécialisation. Sélectionne un objet pour les recettes.</p><div className="flex flex-wrap gap-2 mt-2">{NATIVE_CRAFT.specializations.filter(s=>s.classId===world.classId).map(s=><button key={s.id} className="btn" onClick={()=>{chooseSpecialization(world,s.id);onChange()}}>{s.name} · {s.price} or</button>)}</div>{!world.town&&!world.floorContract&&<div className="mt-2">{(Object.keys(CONTRACTS) as ContractId[]).map(id=><button className="btn" key={id} onClick={()=>{chooseContract(world,id);onChange()}}>{CONTRACTS[id].name}</button>)}</div>}</details>}
+      {world.floorContract&&!world.town&&<p className="mt-2">{CONTRACTS[world.floorContract.id].name} : {contractProgress(world)}/{CONTRACTS[world.floorContract.id].target} {world.floorContract.claimed?"— reçu":<button className="btn" onClick={()=>{claimContract(world);onChange()}}>Réclamer</button>}</p>}
+      <p className="text-sm text-muted">{Object.entries(current.sets).map(([id,n])=>`${SETS[id as SigilId]?.name}: ${n}/3`).join(" · ")}</p>
       <div className="mt-3 grid gap-2 sm:grid-cols-2">
         {(Object.keys(world.player.equip) as (keyof Equip)[]).map((slot) => (
           <button key={slot} className="btn justify-between text-left" onClick={() => { unequip(world, slot); onChange() }}>
@@ -712,7 +722,8 @@ function Inventory({ world, town, onChange, onClose }: { world: World; town: boo
       {it && (
         <div className="mt-3">
           <p style={{ color: RARITY_COLOR[it.rarity] }} className="font-display text-2xl">{itemName(it)}</p>
-          <p className="text-sm text-muted">{RARITY_NAME[it.rarity]} · objet niv. {it.ilvl}</p>
+          <p className="text-sm text-muted">{RARITY_NAME[it.rarity]} · objet niv. {it.ilvl}{it.sigil?` · ${SETS[it.sigil].name}`:""}</p>
+          {atForge(world)&&it.rarity!=="legendary"&&<div className="mt-2 flex flex-wrap gap-2"><button className="btn" onClick={()=>{salvage(world,sel!);onChange()}}>Recycler</button><button className="btn" onClick={()=>{forge(world,sel!,"enchant");onChange()}}>Enchanter · 25 or/5 essence</button><button className="btn" onClick={()=>{forge(world,sel!,"promote");onChange()}}>Promouvoir · 65 or/12 essence</button>{!it.sigil&&(Object.keys(SETS) as SigilId[]).map(id=><button key={id} className="btn" onClick={()=>{inscribe(world,sel!,id);onChange()}}>{SETS[id].name} · 70 or/12 essence</button>)}</div>}
           {comparison && slot && <div className="mt-2 text-sm"><p className="text-gold">Comparaison après équipement</p>{!comparison.activeSlots.includes(slot) && <p className="text-blood">Prérequis non satisfaits : objet inactif.</p>}{(["maxHp","maxMana","armor","dmin","dmax"] as const).map(key => { const delta=comparison[key]-current[key]; return delta !== 0 && <p key={key}>{({maxHp:"Vie",maxMana:"Mana",armor:"Armure",dmin:"Dégâts min.",dmax:"Dégâts max."})[key]} : {delta>0?"+":""}{delta}</p> })}</div>}
           {it.affixes.map((a, i) => (
             <p key={i}>{describeAffix(a.id, a.value)}</p>

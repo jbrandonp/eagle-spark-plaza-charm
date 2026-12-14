@@ -185,13 +185,14 @@ export function buildFallback(floorIndex: number): FloorPlan {
   const h = MAP
   const tiles = new Uint8Array(w * h)
   const rooms: Room[] = []
+  const def=FLOORS[floorIndex-1]!
   for (let i = 0; i < 5; i++) {
     const room: Room = {
       id: i,
       x: 3 + i * 8,
-      z: floorIndex === 4 && i === 4 ? 18 : 20,
-      w: floorIndex === 4 && i === 4 ? 11 : 6,
-      h: floorIndex === 4 && i === 4 ? 11 : 6,
+      z: def.boss && i === 4 ? 18 : 20,
+      w: def.boss && i === 4 ? 11 : 6,
+      h: def.boss && i === 4 ? 11 : 6,
       kind: i === 0 ? "start" : i === 4 ? "boss" : "combat",
     }
     rooms.push(room)
@@ -204,7 +205,7 @@ export function buildFallback(floorIndex: number): FloorPlan {
   }
   const start = centerOf(rooms[0]!)
   const boss = centerOf(rooms[4]!)
-  const foe = floorIndex >= 3 ? "ash_cultist" : "bone_thrall"
+  const foe = floorIndex>4?def.foes[0]!:floorIndex >= 3 ? "ash_cultist" : "bone_thrall"
   const spawns: Spawn[] = []
   for (let i = 1; i <= 3; i++) {
     const c = centerOf(rooms[i]!)
@@ -219,11 +220,11 @@ export function buildFallback(floorIndex: number): FloorPlan {
   }
   spawns.push({
     stableId: `${floorIndex}:4:0`,
-    enemyId: floorIndex === 4 ? "mournful_sacristan" : foe,
-    rank: floorIndex === 4 ? "boss" : "guardian",
+    enemyId: def.guardian??(def.boss?"mournful_sacristan":foe),
+    rank: def.boss ? "boss" : "guardian",
     tx: boss.tx,
     tz: boss.tz + 1,
-    affix: floorIndex === 4 ? null : "brutal",
+    affix: def.boss ? null : "brutal",
   })
   return {
     ok: true,
@@ -450,7 +451,7 @@ export function generateFloor(
     } else if (room.kind === "boss") {
       push({
         stableId: `${floorIndex}:${room.id}:boss`,
-        enemyId: def.boss ? "mournful_sacristan" : floorIndex === 2 ? "crypt_bat" : floorIndex === 3 ? "ash_cultist" : "bone_thrall",
+        enemyId: def.guardian??(def.boss ? "mournful_sacristan" : floorIndex === 2 ? "crypt_bat" : floorIndex === 3 ? "ash_cultist" : "bone_thrall"),
         rank: def.boss ? "boss" : "guardian",
         tx: c.tx,
         tz: c.tz,

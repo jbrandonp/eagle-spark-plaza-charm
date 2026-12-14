@@ -1,3 +1,4 @@
+import {NATIVE_CLASS,NATIVE_SKILLS,NATIVE_FLOORS,NATIVE_ENEMIES} from "./muse-content"
 import type {
   Affix,
   ClassId,
@@ -92,9 +93,10 @@ export const CLASSES: Record<
     primary: "night_knife",
     secondary: "night_cut",
   },
+  vigile: NATIVE_CLASS,
 }
 
-export const FLOORS = [
+export const FLOORS: {id:string;index:number;name:string;rooms:readonly [number,number];trap:number;foes:readonly string[];boss:boolean;mutator:string|null;guardian?:string}[] = [
   {
     id: "narthex",
     index: 1,
@@ -135,7 +137,8 @@ export const FLOORS = [
     boss: true,
     mutator: "mourning",
   },
-] as const
+  ...NATIVE_FLOORS.map(f=>({...f,rooms:[f.rooms[0]!,f.rooms[1]!] as const})),
+]
 
 export const MUTATORS: { id: string; name: string; line: string }[] = [
   { id: "blood_moon", name: "Lune de sang", line: "Plus de monde. Plus de trouvailles." },
@@ -153,6 +156,7 @@ export const SHRINES: { id: string; name: string; cost: string; gain: string }[]
 ]
 
 export const ENEMIES: Record<string, EnemyDef> = {
+  ...NATIVE_ENEMIES,
   bone_thrall: {
     id: "bone_thrall",
     name: "Serf d’os",
@@ -406,6 +410,8 @@ export const SKILLS: SkillDef[] = [
   skill({ id: "night_oil", classId: "nightwire", tree: "Alchimie", name: "Huile", desc: "Flaque de feu à tes pieds.", delivery: "zone", flat: { type: "fire", min: 5, max: 8 }, mana: 10, cooldown: 4, range: 1.2, radius: 2, lifetime: 3, tick: 0.5, status: burn }),
   skill({ id: "night_distill", classId: "nightwire", tree: "Alchimie", name: "Distillation", desc: "Boit une fiole : l’effet est doublé.", delivery: "self", cooldown: 8, consumePotion: true }),
 ]
+
+SKILLS.push(...NATIVE_SKILLS)
 
 export const SKILL_MAP = Object.fromEntries(SKILLS.map((s) => [s.id, s])) as Record<string, SkillDef>
 

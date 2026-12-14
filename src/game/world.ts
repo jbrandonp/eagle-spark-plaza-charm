@@ -1,3 +1,5 @@
+import {claimContract,specializationMultiplier,type FloorContract} from "./rpg"
+import {NATIVE_ENDGAME} from "./muse-content"
 import { behindTarget, hitChance, inArc, inCircle, inLine, mitigate } from "./combat"
 import {
   AFFIX_MAP,
@@ -182,6 +184,14 @@ export type World = {
   vow: boolean
   metrics: RunMetrics
   cleared: boolean[]
+  campaignLength: 4 | 10
+  challengeTier: number
+  highestChallenge: number
+  essence: number
+  bestiary: Record<string,number>
+  specialization:string
+  floorContract:FloorContract|null
+  rewardedObjectives:string[]
   gold: number
   stashGold: number
   player: Player
@@ -382,7 +392,7 @@ export function makePlayer(classId: ClassId): Player {
   return p
 }
 
-export function createWorld(classId: ClassId, seed: number): World {
+export function createWorld(classId: ClassId, seed: number, extended = false): World {
   const w: World = {
     mode: "play",
     overlay: "none",
@@ -394,7 +404,8 @@ export function createWorld(classId: ClassId, seed: number): World {
     mutatorPrev: null,
     vow: false,
     metrics: freshMetrics(),
-    cleared: [false, false, false, false, false],
+    cleared: Array.from({length:extended?11:5},()=>false),
+    campaignLength:extended?10:4,challengeTier:0,highestChallenge:0,essence:0,bestiary:{},specialization:"",floorContract:null,rewardedObjectives:[],
     gold: 0,
     stashGold: 0,
     player: makePlayer(classId),
@@ -544,17 +555,33 @@ export function enterTown(w: World) {
 }
 
 export function nextDescent(w: World): { index: number; mutator: string | null } | null {
-  const index = w.town ? w.cleared.findIndex((c, i) => i > 0 && !c) : w.floorIndex + 1
-  if (index < 1 || index > 4) return null
+  const start=w.challengeTier>0?NATIVE_ENDGAME.start:1
+  const end=w.challengeTier>0?8:w.campaignLength
+  const index = w.town ? w.cleared.findIndex((c, i) => i >= start && i<=end && !c) : w.floorIndex + 1
+  if (index < start || index > end) return null
   return { index, mutator: floorMutator(w.seed, index) }
 }
 export function descend(w: World, vow = false) {
   if (w.overlay !== "descent" || (!w.town && !w.objectiveDead)) return
   const next = nextDescent(w)
   if (!next) return
-  if (!w.town) w.cleared[w.floorIndex] = true
+  if (!w.town) {claimContract(w);w.cleared[w.floorIndex] = true}
   w.overlay = "none"
   enterFloor(w, next.index, next.mutator, vow)
+}
+export function startChallenge(w:World):boolean {
+  if(w.campaignLength!==10||w.challengeTier>=NATIVE_ENDGAME.maximumTier)return false
+  const early=w.challengeTier===0&&w.floorIndex===8&&w.objectiveDead&&w.mode==="play"&&w.overlay==="descent"
+  const won=w.mode==="win"&&w.highestChallenge===w.challengeTier&&(w.floorIndex===10||w.floorIndex===8)
+  if(!early&&!won)return false
+  if(early){claimContract(w);w.cleared[8]=true}
+  w.challengeTier++;w.cleared[7]=false;w.cleared[8]=false;w.mode="play";enterFloor(w,7);return true
+}
+function finishCampaign(w:World):void {
+  claimContract(w)
+  w.cleared[w.floorIndex]=true
+  if(w.challengeTier>w.highestChallenge){w.highestChallenge=w.challengeTier;w.essence+=3+w.challengeTier}
+  w.mode="win";say(w,w.challengeTier>0?"Palier "+w.challengeTier+" vaincu.":"Les derniers noms sont rendus.")
 }
 function rollMutator(w: World, floorIndex: number): string | null {
   return floorMutator(w.seed, floorIndex)
@@ -594,6 +621,7 @@ function spawnActor(w: World, plan: FloorPlan, s: FloorPlan["spawns"][number], f
     resist += 0.15
   }
   if (w.mutator === "tithe") hp *= 1.15
+  if(w.challengeTier>0){hp*=1+NATIVE_ENDGAME.hpPerTier*w.challengeTier;dmg0*=1+NATIVE_ENDGAME.damagePerTier*w.challengeTier;dmg1*=1+NATIVE_ENDGAME.damagePerTier*w.challengeTier}
   const pos = tileWorld(s.tx, s.tz)
   const aff = ELITE_AFFIXES.find((a) => a.id === s.affix)
   const guardianNames = ["Gardien du seuil", "Chœur des cryptes", "Acolyte de la cloche"]
@@ -647,9 +675,10 @@ export function enterFloor(w: World, index: number, savedMutator?: string | null
   w.vow = vow
   const mut = savedMutator === undefined ? rollMutator(w, index) : savedMutator
   w.mutatorPrev = mut
-  const plan = generateValidated(index, w.seed, mut)
+  const plan = generateValidated(index, w.challengeTier>0?fnv1a32("tier:"+w.seed+":"+w.challengeTier):w.seed, mut)
   w.town = false
   w.floorIndex = index
+  if(w.floorContract&&(w.floorContract.floor!==index||w.floorContract.tier!==w.challengeTier))w.floorContract=null
   w.floorName = FLOORS[index - 1]!.name
   w.mutator = mut
   w.tiles = plan.tiles
@@ -832,8 +861,11 @@ function killActor(w: World, a: Actor) {
   mote(w, a.x, a.z, a.color, 10)
   if (a.summoned) return
   w.metrics.kills++
+  w.bestiary[a.enemyId]=(w.bestiary[a.enemyId]??0)+1
+  if(w.floorContract&&!w.floorContract.kills.includes(a.id))w.floorContract.kills.push(a.id)
   if (a.rank === "guardian") w.metrics.guardians++
   if (a.rank === "boss") w.metrics.bosses++
+  if(w.campaignLength===10&&(a.rank==="guardian"||a.rank==="boss")){const key=w.challengeTier+":"+w.floorIndex;if(!w.rewardedObjectives.includes(key)){w.rewardedObjectives.push(key);w.essence+=a.rank==="boss"?3:1}}
   const d = derive(w)
   const xp = Math.floor((6 + 4 * a.mlvl) * rankMult(a.rank))
   gainXp(w, xp)
@@ -847,7 +879,7 @@ function killActor(w: World, a: Actor) {
   const gold = Math.round(a.mlvl * lootRng.int(2, 5) * (w.mutator === "tithe" ? 1.4 : 1) * (w.vow ? VOW_RULE.gold : 1))
   w.drops.push({ id: `g${dropIndex}`, x: a.x, z: a.z, item: null, gold })
   const rolls = a.rank === "boss" ? 5 : a.rank === "guardian" ? 3 : a.rank === "elite" ? 2 : 1
-  const mf = clamp(d.mf + (w.mutator === "blood_moon" ? 20 : 0) + (w.vow ? VOW_RULE.magicFind : 0), 0, 150)
+  const mf = clamp(d.mf + (w.mutator === "blood_moon" ? 20 : 0) + (w.vow ? VOW_RULE.magicFind : 0)+w.challengeTier*NATIVE_ENDGAME.magicFindPerTier, 0, 150)
   for (let i = 0; i < rolls; i++) {
     const pItem = clamp((a.rank === "normal" ? 0.08 : a.rank === "elite" ? 0.45 : a.rank === "guardian" ? 0.8 : 1) * (1 + mf / 100), 0, 0.85)
     const milestone = a.rank === "guardian" && i === 0
@@ -990,7 +1022,8 @@ function applyDamage(
   if (opts.type === "fire") raw *= 1 + d.firePct
   raw *= 1 + w.player.statuses.reduce((sum, st) => sum + (st.id === "iron" && opts.type !== "physical" ? 0 : st.dmg), 0)
   if (opts.backstab) raw *= 1.6
-  if (opts.skillId === "ashen_execute" && a.hp / a.maxHp < 0.3) raw *= 1.8
+  if (opts.skillId && SKILL_MAP[opts.skillId]?.execute && a.hp / a.maxHp < 0.3) raw *= 1.8
+  raw*=specializationMultiplier(w,opts.type,opts.skillId,opts.zone)
   if (opts.skillId === "lector_erase" && actorStatus(a).some((s) => s.id === "mark")) raw += 20
   if (w.player.shred && opts.type === "physical") {
     raw *= 1.15
@@ -1435,18 +1468,17 @@ export function interact(w: World) {
     }
   }
   if (w.objectiveDead && near(w.stairs.x, w.stairs.z, 1.6)) {
-    if (w.floorIndex >= 4) {
+    if (w.floorIndex >= (w.challengeTier>0?8:w.campaignLength)) {
       if(!w.exitWarning&&(w.chests.some(c=>c.kind==="boss"&&!c.opened) || w.drops.some(d=>d.item?.rarity==="legendary"))) {w.exitWarning=true;say(w,"Un legs légendaire attend. Appuie de nouveau sur F pour partir sans lui.");return}
-      w.cleared[4] = true
-      w.mode = "win"
-      say(w, "Veyre a encore un ciel. Pour l’instant.")
+      finishCampaign(w)
       return
     }
     w.overlay = "descent"
     return
   }
   if (w.objectiveDead && near(w.gate.x, w.gate.z, 1.6)) {
-    if(w.floorIndex===4){if(!w.exitWarning&&(w.chests.some(c=>c.kind==="boss"&&!c.opened)||w.drops.some(d=>d.item?.rarity==="legendary"))){w.exitWarning=true;say(w,"Un legs légendaire attend. Appuie de nouveau sur F pour partir sans lui.");return}w.cleared[4]=true;w.mode="win";return}
+    if(w.floorIndex===(w.challengeTier>0?8:w.campaignLength)){if(!w.exitWarning&&(w.chests.some(c=>c.kind==="boss"&&!c.opened)||w.drops.some(d=>d.item?.rarity==="legendary"))){w.exitWarning=true;say(w,"Un legs légendaire attend. Appuie de nouveau sur F pour partir sans lui.");return}finishCampaign(w);return}
+    claimContract(w)
     w.cleared[w.floorIndex] = true
     enterTown(w)
   }
@@ -1666,6 +1698,7 @@ export function resetSkills(w: World) {
   const c=CLASSES[w.classId]
   w.gold-=cost
   w.player.ranks={[c.primary]:1,[c.secondary]:1}
+  w.specialization=""
   w.player.bar={primary:c.primary,secondary:c.secondary}
   w.player.skillPoints=Math.max(0,w.player.level-1)
   w.player.cds={}
@@ -1865,7 +1898,7 @@ function bossStep(w: World, a: Actor, dt: number, dist: number) {
   if (ratio < 0.35 && a.phaseSaid < 2) {
     a.phaseSaid = 2
     say(w, "Il dit ton nom.")
-    a.move = ENEMIES.mournful_sacristan.move * 1.35
+    a.move = ENEMIES[a.enemyId]!.move * 1.35
   }
   if (!w.locked && w.arena) {
     const inside =
@@ -1885,7 +1918,8 @@ function bossStep(w: World, a: Actor, dt: number, dist: number) {
     a.z = mv.z
   }
   a.bellT -= dt
-  const bellEvery = ratio < 0.7 ? 2 : 2.4
+  const extended=a.enemyId!=="mournful_sacristan"
+  const bellEvery = extended?(ratio<.35?3.5:4.5):ratio < 0.7 ? 2 : 2.4
   if (a.bellT <= 0) {
     a.bellT = bellEvery
     w.packets.push({
@@ -1900,8 +1934,8 @@ function bossStep(w: World, a: Actor, dt: number, dist: number) {
       radius: 1.6,
       length: 0,
       width: 0,
-      dmg: 12,
-      type: "physical",
+      dmg: extended?a.dmg[1]:12,
+      type: extended?a.dmgType:"physical",
       from: a.id,
     })
   }
@@ -1919,8 +1953,8 @@ function bossStep(w: World, a: Actor, dt: number, dist: number) {
       radius: 1.5,
       length: 0,
       width: 0,
-      dmg: 8 + w.rng.next() * 3,
-      type: "physical",
+      dmg: extended?a.dmg[0]+w.rng.next()*(a.dmg[1]-a.dmg[0]):8 + w.rng.next() * 3,
+      type: extended?a.dmgType:"physical",
       from: a.id,
     })
   }
@@ -1943,8 +1977,8 @@ function bossStep(w: World, a: Actor, dt: number, dist: number) {
           radius: 1.3,
           length: 0,
           width: 0,
-          dmg: 8 + w.floorIndex * 2,
-          type: "physical",
+          dmg: extended?a.dmg[1]:8 + w.floorIndex * 2,
+          type: extended?a.dmgType:"physical",
           from: a.id,
         })
       }
@@ -2416,6 +2450,15 @@ export type SaveBlob = {
   floorIndex: number
   gold: number
   cleared: boolean[]
+  campaignLength?:4|10
+  challengeTier?:number
+  highestChallenge?:number
+  essence?:number
+  bestiary?:Record<string,number>
+  specialization?:string
+  floorContract?:FloorContract|null
+  rewardedObjectives?:string[]
+  mode?:"play"|"win"
   questDone: boolean
   mutatorPrev: string | null
   vow?: boolean
@@ -2442,7 +2485,8 @@ export function toSave(w: World): SaveBlob {
     seed: w.seed,
     floorIndex: w.floorIndex,
     gold: w.gold,
-    cleared: w.cleared,
+    cleared: [...w.cleared],
+    campaignLength:w.campaignLength,challengeTier:w.challengeTier,highestChallenge:w.highestChallenge,essence:w.essence,bestiary:{...w.bestiary},specialization:w.specialization,floorContract:w.floorContract?{...w.floorContract,kills:[...w.floorContract.kills]}:null,rewardedObjectives:[...w.rewardedObjectives],mode:w.mode==="win"?"win":"play",
     questDone: w.questDone,
     mutatorPrev: w.mutatorPrev,
     vow: w.vow,
@@ -2457,10 +2501,11 @@ export function toSave(w: World): SaveBlob {
 }
 
 export function applySave(data: SaveBlob): World {
-  const w = createWorld(data.classId, data.seed)
+  const w = createWorld(data.classId, data.seed,data.campaignLength===10)
+  w.challengeTier=data.challengeTier??0;w.highestChallenge=data.highestChallenge??0;w.essence=data.essence??0;w.bestiary={...data.bestiary};w.specialization=data.specialization??"";w.floorContract=data.floorContract??null;w.rewardedObjectives=[...(data.rewardedObjectives??[])]
   Object.assign(w.player, data.player)
   w.gold = data.gold
-  w.cleared = data.cleared
+  w.cleared = [...data.cleared]
   w.questDone = data.questDone
   w.mutatorPrev = data.mutatorPrev
   if (data.floorIndex <= 0) enterTown(w)
@@ -2493,6 +2538,7 @@ export function applySave(data: SaveBlob): World {
   w.stashGold = data.stashGold ?? 0
   w.metrics = data.metrics ? {...data.metrics} : freshMetrics()
   w.loreSeen = data.loreSeen ? [...new Set(data.loreSeen.filter(id=>!!LORE_MAP[id]))] : []
+  if(data.mode==="win")w.mode="win"
   reserveItemIds([...w.player.inv, ...w.player.stash, ...Object.values(w.player.equip), ...w.drops.map(d => d.item)])
   return w
 }

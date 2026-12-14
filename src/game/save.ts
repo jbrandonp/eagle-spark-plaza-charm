@@ -1,3 +1,6 @@
+import {CONTRACTS,validSigil} from "./rpg"
+import {NATIVE_CRAFT} from "./muse-content"
+import type {Item} from "./types"
 import { AFFIX_MAP, BASE_MAP, CLASSES, MAP, MUTATORS, SKILL_MAP, UNIQUES, ENEMIES } from "./data"
 import type { SaveBlob } from "./world"
 import { validMetrics } from "./metrics"
@@ -23,7 +26,7 @@ function item(v: unknown): boolean {
   return record(v) && text(v.iid) && (own(BASE_MAP, v.baseId) || oneOf(v.baseId, ["potion_hp", "potion_mana"])) &&
     oneOf(v.rarity, ["normal", "magic", "rare", "epic", "legendary"]) && integer(v.ilvl, 1) &&
     (v.uniqueId === null || UNIQUES.some(u => u.id === v.uniqueId)) && Array.isArray(v.affixes) &&
-    v.affixes.every(a => record(a) && own(AFFIX_MAP, a.id) && finite(a.value))
+    v.affixes.every(a => record(a) && own(AFFIX_MAP, a.id) && finite(a.value)) && (v.sigil===undefined||validSigil(v as unknown as Item,v.sigil))
 }
 function status(v: unknown): boolean {
   return record(v) && text(v.id) && oneOf(v.type, damageTypes) &&
@@ -64,8 +67,15 @@ function floor(v: unknown): boolean {
     (v.secret === null || point(v.secret)) && bool(v.objectiveDead) && bool(v.locked) && integer(v.entryGold)
 }
 export function validSave(v: unknown): v is SaveBlob {
-  return record(v) && safeTree(v) && v.version === 1 && own(CLASSES,v.classId) && integer(v.seed,1) && integer(v.floorIndex,0,4) &&
-    integer(v.gold) && Array.isArray(v.cleared) && v.cleared.length === 5 && v.cleared.every(bool) && bool(v.questDone) &&
+  return record(v) && safeTree(v) && v.version === 1 && own(CLASSES,v.classId) && integer(v.seed,1) && integer(v.floorIndex,0,v.campaignLength===10?10:4) &&
+    (v.campaignLength===undefined||v.campaignLength===4||v.campaignLength===10) &&
+    (v.challengeTier===undefined||integer(v.challengeTier,0,v.campaignLength===10?20:0)) && (v.highestChallenge===undefined||integer(v.highestChallenge,0,finite(v.challengeTier)?v.challengeTier:0)) &&
+    (v.essence===undefined||integer(v.essence,0,1000000000)) && (v.bestiary===undefined||(record(v.bestiary)&&Object.entries(v.bestiary).every(([k,n])=>own(ENEMIES,k)&&integer(n,0,1000000000)))) &&
+    (v.specialization===undefined||v.specialization===""||NATIVE_CRAFT.specializations.some(s=>s.id===v.specialization&&s.classId===v.classId)) &&
+    (v.rewardedObjectives===undefined||(Array.isArray(v.rewardedObjectives)&&v.rewardedObjectives.length<=64&&new Set(v.rewardedObjectives).size===v.rewardedObjectives.length&&v.rewardedObjectives.every(k=>text(k)&&/^(?:[0-9]|1[0-9]|20):(?:[1-9]|10)$/.test(k)))) &&
+    (v.floorContract===undefined||v.floorContract===null||(record(v.floorContract)&&own(CONTRACTS,v.floorContract.id)&&integer(v.floorContract.floor,1,v.campaignLength===10?10:4)&&integer(v.floorContract.tier,0,20)&&bool(v.floorContract.claimed)&&Array.isArray(v.floorContract.kills)&&v.floorContract.kills.length<=100&&new Set(v.floorContract.kills).size===v.floorContract.kills.length&&v.floorContract.kills.every(k=>text(k)&&k.length<100))) &&
+    (v.mode===undefined||v.mode==="play"||(v.mode==="win"&&v.floorIndex===(finite(v.challengeTier)&&v.challengeTier>0?8:v.campaignLength===10?10:4)&&record(v.floor)&&v.floor.objectiveDead===true)) &&
+    integer(v.gold) && Array.isArray(v.cleared) && v.cleared.length === (v.campaignLength===10?11:5) && v.cleared.every(bool) && bool(v.questDone) &&
     (v.mutatorPrev === null || MUTATORS.some(m=>m.id===v.mutatorPrev)) &&
     (v.loreSeen === undefined || (Array.isArray(v.loreSeen) && v.loreSeen.length <= 100 && v.loreSeen.every(text))) && (v.metrics === undefined || validMetrics(v.metrics)) && (v.vow === undefined || bool(v.vow)) && (v.rngState === undefined || integer(v.rngState,0,0xffffffff)) && (v.dropN === undefined || integer(v.dropN)) &&
     (v.stashGold === undefined || integer(v.stashGold)) && (v.floor === undefined || floor(v.floor)) && player(v.player)

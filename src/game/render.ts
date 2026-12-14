@@ -232,7 +232,7 @@ export function renderWorld(ctx: CanvasRenderingContext2D, w: World) {
     const g = worldToScreen(w, w.gate.x, w.gate.z)
     drawables.push({
       y: s.y,
-      draw: () => mark(ctx, s.x, s.y, w.floorIndex===4?"Fin de la descente":"Plus bas", "#d4a017"),
+      draw: () => mark(ctx, s.x, s.y, w.floorIndex===(w.challengeTier>0?8:w.campaignLength)?"Fin de la descente":"Plus bas", "#d4a017"),
     })
     drawables.push({
       y: g.y,
@@ -309,7 +309,7 @@ function mark(ctx: CanvasRenderingContext2D, x: number, y: number, label: string
 }
 
 function drawPlayer(ctx: CanvasRenderingContext2D, w: World, x: number, y: number) {
-  const color = w.classId === "ashen" ? "#8c3a2f" : w.classId === "lector" ? "#3a6f8c" : "#3f6b45"
+  const color = w.classId==="vigile"?"#455b73":w.classId === "ashen" ? "#8c3a2f" : w.classId === "lector" ? "#3a6f8c" : "#3f6b45"
   const bob = Math.sin(w.time * 6) * (w.player.speed > 0.4 ? 2.2 : 0.6)
   const lunge = w.player.lunge * 6
   const fx = -Math.sin(w.player.facing)

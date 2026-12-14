@@ -1,3 +1,4 @@
+import {specialization,validSigil} from "./rpg"
 import { critChance } from "./combat"
 import { AFFIX_MAP, BASE_MAP, CLASSES, clamp } from "./data"
 import type { DamageType, Item } from "./types"
@@ -24,6 +25,7 @@ export type Derived = {
   dmax: number
   uniques: string[]
   activeSlots: string[]
+  sets:Record<string,number>
   str: number
   dex: number
   int: number
@@ -97,6 +99,12 @@ export function derive(w: World): Derived {
       else if (def.stat === "thorns") thorns += a.value
     }
   }
+  const sets:Record<string,number>={}
+  for(const {it} of pieces)if(validSigil(it,it.sigil))sets[it.sigil]=(sets[it.sigil]??0)+1
+  if((sets.ward??0)>=2)armor+=12;if((sets.ward??0)>=3)hp+=18
+  if((sets.choir??0)>=2)mana+=14;if((sets.choir??0)>=3){res.fire+=.08;res.cold+=.08}
+  if((sets.thread??0)>=2)ias+=.05;if((sets.thread??0)>=3)move+=.05
+  const spec=specialization(w);if(spec){armor+=spec.armor;ias+=spec.ias}
   const tags = weapon ? BASE_MAP[weapon.baseId]!.tags : ["unarmed"]
   const wb = weapon ? BASE_MAP[weapon.baseId]! : null
   return {
@@ -120,6 +128,7 @@ export function derive(w: World): Derived {
     dmax: wb?.dmg?.[1] ?? 4,
     uniques,
     activeSlots: pieces.map(p => p.slot),
+    sets,
     ...attr,
   }
 }

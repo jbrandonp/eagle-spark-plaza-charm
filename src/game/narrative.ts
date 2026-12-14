@@ -1,3 +1,4 @@
+import {NATIVE_LORE,NATIVE_CHAPTERS} from "./muse-content"
 export type Lore = {id:string;floor:number;title:string;body:string}
 export const LORE: Lore[] = [
  {id:"n1",floor:1,title:"Registre du seuil",body:"Les noms sont gravés avant les dates. Certains n’ont jamais eu de date de mort."},
@@ -13,5 +14,6 @@ export const LORE: Lore[] = [
  {id:"b2",floor:4,title:"Corde du glas",body:"Elle ne descend pas du clocher. Elle remonte de quelque chose qui écoute sous la pierre."},
  {id:"b3",floor:4,title:"Dernière note",body:"Briser le bronze ne rendra pas les morts. Cela leur rendra peut-être le silence."},
 ]
+LORE.push(...NATIVE_LORE)
 export const LORE_MAP=Object.fromEntries(LORE.map(l=>[l.id,l])) as Record<string,Lore>
-export const FLOOR_INTROS=["Le premier seuil garde les noms.","Les voix se séparent de leurs corps.","La dette se paie dans la cendre.","Le bronze attend ton nom."]
+export const FLOOR_INTROS=["Le premier seuil garde les noms.","Les voix se séparent de leurs corps.","La dette se paie dans la cendre.","Le bronze attend ton nom.",...NATIVE_CHAPTERS.map(c=>c.intro)]
