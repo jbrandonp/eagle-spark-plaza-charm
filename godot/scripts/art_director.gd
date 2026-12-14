@@ -52,3 +52,13 @@ static func room_detail(parent:Node3D,center:Vector3,radius:int,kind:String,colo
 			marker.rotation.y=-angle
 	if kind=="treasure":
 		for s in [-1,1]:block(parent,center+Vector3(s*1.1,0.07,0),Vector3(0.18,0.14,1.7),trim)
+
+# Readable floor inscriptions and architectural trims, kept outside simulation.
+static func floor_ornaments(parent:Node3D,center:Vector3,kind:String,color:Color)->void:
+	var trim:=stone(color.lightened(0.15))
+	if kind in ["start","boss","shrine","treasure"]:
+		for side in [-1,1]:
+			for axis in [0,1]:
+				var offset:=Vector3(side*1.6,0.015,0) if axis==0 else Vector3(0,0.015,side*1.6)
+				var dimensions:=Vector3(0.07,0.025,3.2) if axis==0 else Vector3(3.2,0.025,0.07)
+				block(parent,center+offset,dimensions,trim)

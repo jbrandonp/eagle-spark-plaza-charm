@@ -29,6 +29,11 @@ var lore_pool:Array[MeshInstance3D]=[]
 var audio:Node
 var vfx:Node3D
 var benchmark_driver:Node
+const Presentation=preload("res://scripts/presentation_settings.gd")
+var presentation:Dictionary={}
+var settings_panel:PanelContainer
+var camera_impulse:float=0.0
+var visual_clock:float=0.0
 var skills_panel:PanelContainer
 var skill_list:VBoxContainer
 var shrine_view:MeshInstance3D
@@ -69,6 +74,9 @@ func _ready()->void:
 	audio=AudioDirector.new()
 	add_child(audio)
 	vfx=preload("res://scripts/impact_vfx.gd").new();add_child(vfx)
+	presentation=Presentation.load_options()
+	if OS.get_cmdline_user_args().has("--benchmark"):presentation=Presentation.DEFAULTS.duplicate()
+	apply_presentation()
 	var env:=WorldEnvironment.new()
 	var setting:=Environment.new()
 	setting.background_mode=Environment.BG_COLOR
@@ -133,7 +141,7 @@ func _ready()->void:
 	var actions:=HBoxContainer.new()
 	actions.position=Vector2(24,200)
 	ui.add_child(actions)
-	for action in [["Équiper le meilleur","equip"],["+ Sort 1","primary"],["+ Sort 2","secondary"],["Serment du fer","vow"],["Sauver","save"],["Charger","load"],["Musique","music"],["SFX","sfx"],["Talents","talents"],["Sac","bag"],["Carte","map"],["Journal","journal"],["Suite / Épreuve","continue"]]:
+	for action in [["Équiper le meilleur","equip"],["+ Sort 1","primary"],["+ Sort 2","secondary"],["Serment du fer","vow"],["Sauver","save"],["Charger","load"],["Musique","music"],["SFX","sfx"],["Talents","talents"],["Sac","bag"],["Carte","map"],["Journal","journal"],["Suite / Épreuve","continue"],["Options","settings"]]:
 		var button:=Button.new()
 		button.text=action[0]
 		button.pressed.connect(menu_action.bind(action[1]))
@@ -170,6 +178,7 @@ func _ready()->void:
 	journal_text.bbcode_enabled=false
 	journal_panel.add_child(journal_text)
 	journal_panel.hide()
+	build_settings(ui)
 	if Game.resume_requested:
 		Game.resume_requested=false
 		load_run()
@@ -179,8 +188,32 @@ func _ready()->void:
 	if args.has("--benchmark") or args.has("--smoke-expedition"):
 		benchmark_driver=preload("res://scripts/benchmark_driver.gd").new();add_child(benchmark_driver)
 
+func apply_presentation()->void:
+	Presentation.apply(get_viewport(),presentation)
+	vfx.effects_enabled=bool(presentation.get("particles",true))
+	vfx.particle_budget=[32,64,96][int(presentation.get("quality",1))]
+
+func build_settings(parent:Node)->void:
+	settings_panel=PanelContainer.new();settings_panel.position=Vector2(24,245);parent.add_child(settings_panel)
+	var layout:=VBoxContainer.new();layout.custom_minimum_size.x=420;settings_panel.add_child(layout)
+	var title:=Label.new();title.text="OPTIONS DE PRÉSENTATION";layout.add_child(title)
+	for key in ["reduce_motion","particles"]:
+		var toggle:=CheckBox.new();toggle.text="Réduire les mouvements de caméra" if key=="reduce_motion" else "Particules d’impact"
+		toggle.button_pressed=bool(presentation[key]);layout.add_child(toggle)
+		toggle.toggled.connect(func(value:bool):presentation[key]=value;apply_presentation();Presentation.save_options(presentation))
+	var quality:=OptionButton.new();layout.add_child(quality)
+	for name in ["Économie — sans MSAA","Standard — MSAA 2×","Qualité — MSAA 4×"]:quality.add_item(name)
+	quality.select(int(presentation["quality"]))
+	quality.item_selected.connect(func(value:int):presentation["quality"]=value;apply_presentation();Presentation.save_options(presentation))
+	var close:=Button.new();close.text="Fermer";layout.add_child(close);close.pressed.connect(func():settings_panel.hide())
+	settings_panel.hide()
+
 func menu_action(action:String)->void:
+	if action!="settings" and is_instance_valid(settings_panel):settings_panel.hide()
 	match action:
+		"settings":
+			settings_panel.visible=not settings_panel.visible
+			bag_panel.hide();skills_panel.hide();journal_panel.hide()
 		"continue":
 			if sim.continue_campaign() or sim.start_challenge():rebuild_floor();audio.reset_state();save_run(false)
 		"equip":sim.equip_best()
@@ -392,7 +425,10 @@ func rebuild_floor()->void:
 	var wall_view:=MultiMeshInstance3D.new()
 	wall_view.multimesh=walls
 	wall_view.material_override=ArtDirector.stone(palette[visual_floor-1].darkened(0.4))
-	for room in sim.plan["rooms"]:ArtDirector.room_detail(world_root,p3(Expedition.center(room["center"])),int(room["radius"]),String(room["kind"]),palette[visual_floor-1])
+	for room in sim.plan["rooms"]:
+		var at:=p3(Expedition.center(room["center"]))
+		ArtDirector.room_detail(world_root,at,int(room["radius"]),String(room["kind"]),palette[visual_floor-1])
+		ArtDirector.floor_ornaments(world_root,at,String(room["kind"]),palette[visual_floor-1])
 	world_root.add_child(wall_view)
 	var gate:=box(world_root,Vector3(1.5,0.12,1.5),Color("#a68145"))
 	gate.position=p3(Expedition.center(sim.plan["boss"]),0.04)
@@ -413,7 +449,9 @@ func update_visuals()->void:
 	player.position=p3(sim.pos,0)
 	player.configure(sim.class_id)
 	player.rotation.y=atan2(-sim.facing.x,-sim.facing.y)
-	if visual_player_hp>=0 and sim.hp<visual_player_hp-0.5:player.react_to_hit()
+	if visual_player_hp>=0 and sim.hp<visual_player_hp-0.5:
+		player.react_to_hit()
+		camera_impulse=minf(0.16,camera_impulse+0.045)
 	visual_player_hp=sim.hp
 	player.animate(visual_dt,player.position.distance_to(previous_player)>0.015,clampf(sim.windup*3.0,0.0,1.0),sim.dodge_timer>0.15)
 	previous_player=player.position
@@ -505,19 +543,27 @@ func cursor()->Vector2:
 	var p:=origin+dir*(-origin.y/dir.y)
 	return Vector2(p.x,p.z)
 
+func camera_follow(delta:float)->void:
+	visual_clock+=delta
+	camera_impulse=maxf(0.0,camera_impulse-delta*0.65)
+	var shake:=Vector3.ZERO
+	if not bool(presentation.get("reduce_motion",false)):
+		shake=Vector3(sin(visual_clock*83.0),cos(visual_clock*71.0),0)*camera_impulse
+	camera.position=camera.position.lerp(player.position+camera_offset,1.0-exp(-delta/0.12))+shake*delta*12.0
+
 func _physics_process(delta:float)->void:
 	visual_dt=delta
 	if benchmark_driver!=null:
 		benchmark_driver.step(sim,delta)
 		vfx.observe(sim,delta)
 		update_visuals()
-		camera.position=camera.position.lerp(player.position+camera_offset,1.0-exp(-delta/0.12))
+		camera_follow(delta)
 		return
 	if Input.is_action_just_pressed("inventory"):menu_action("bag")
 	if Input.is_action_just_pressed("map"):menu_action("map")
-	if skills_panel.visible or bag_panel.visible or journal_panel.visible:
+	if skills_panel.visible or bag_panel.visible or journal_panel.visible or settings_panel.visible:
 		update_visuals()
-		if Input.is_action_just_pressed("pause"):skills_panel.hide();bag_panel.hide();journal_panel.hide()
+		if Input.is_action_just_pressed("pause"):skills_panel.hide();bag_panel.hide();journal_panel.hide();settings_panel.hide()
 		return
 	var axis:=Vector2(Input.get_axis("move_left","move_right"),Input.get_axis("move_back","move_forward"))
 	var wish:=Movement.wish(camera.global_transform.basis,axis)
@@ -552,7 +598,7 @@ func _physics_process(delta:float)->void:
 		get_tree().change_scene_to_file("res://scenes/town.tscn")
 		return
 	update_visuals()
-	camera.position=camera.position.lerp(player.position+camera_offset,1.0-exp(-delta/0.12))
+	camera_follow(delta)
 
 func _unhandled_input(event:InputEvent)->void:
 	if benchmark_driver!=null:return

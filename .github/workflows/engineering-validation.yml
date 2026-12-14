@@ -83,6 +83,8 @@ jobs:
           if grep -F "SCRIPT ERROR" /tmp/godot-import.log; then exit 1; fi
       - run: timeout 240s godot --headless --path godot --script res://tests/run.gd
       - run: timeout 240s godot --headless --path godot --script res://tests/parity.gd
+      - run: timeout 240s godot --headless --path godot --script res://tests/replay.gd
+      - run: timeout 240s godot --headless --path godot --script res://tools/dungeon_report.gd
       - run: godot --headless --path godot --quit-after 3
       - run: godot --headless --path godot res://scenes/combat_lab.tscn --quit-after 3
       - run: godot --headless --path godot res://scenes/dungeon_lab.tscn --quit-after 3
@@ -112,6 +114,7 @@ jobs:
         with:
           name: abyss-native-qa
           path: |
+            qa-artifacts/dungeon-report.json
             qa-artifacts/godot-playtests.json
             qa-artifacts/godot-balance.json
             qa-artifacts/godot-builds.json
