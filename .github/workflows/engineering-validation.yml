@@ -76,6 +76,7 @@ jobs:
           echo "$RUNNER_TEMP/godot-bin" >> "$GITHUB_PATH"
       - run: godot --headless --path godot --editor --import --quit
       - run: godot --headless --path godot --script res://tests/run.gd
+      - run: godot --headless --path godot --script res://tests/parity.gd
       - run: godot --headless --path godot --quit-after 3
       - run: godot --headless --path godot res://scenes/combat_lab.tscn --quit-after 3
       - run: godot --headless --path godot res://scenes/dungeon_lab.tscn --quit-after 3

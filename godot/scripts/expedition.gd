@@ -537,19 +537,18 @@ func save_run(notify:bool=true)->void:
 	if notify:sim.message="Sauvegarde native écrite." if ok else "Sauvegarde impossible."
 
 func load_run()->void:
-	var saved:Dictionary=SaveManager.read_slot()
-	if saved.is_empty():
-		sim.message="Aucune sauvegarde native valide."
+	var candidates:Array[Dictionary]=SaveManager.read_candidates()
+	if candidates.is_empty():sim.message="Aucune sauvegarde native valide.";return
+	for saved in candidates:
+		var candidate:RefCounted=Expedition.new(data("campaign"),data("balance"),data("design_v3"),data("classes"),data("floors"),str(saved.get("class","ashen")),str(saved.get("seed","1")).to_int())
+		candidate.lore_data=data("lore")
+		candidate.story=data("story")
+		if not candidate.restore(saved):continue
+		sim=candidate
+		map_panel.sim=sim
+		Game.class_id=StringName(sim.class_id)
+		Game.run_seed=sim.seed_value
+		rebuild_floor()
+		audio.reset_state()
 		return
-	var candidate:RefCounted=Expedition.new(data("campaign"),data("balance"),data("design_v3"),data("classes"),data("floors"),str(saved.get("class","ashen")),str(saved.get("seed","1")).to_int())
-	candidate.lore_data=data("lore")
-	candidate.story=data("story")
-	if not candidate.restore(saved):
-		sim.message="Sauvegarde native incompatible."
-		return
-	sim=candidate
-	map_panel.sim=sim
-	Game.class_id=StringName(sim.class_id)
-	Game.run_seed=sim.seed_value
-	rebuild_floor()
-	audio.reset_state()
+	sim.message="Sauvegardes natives incompatibles."

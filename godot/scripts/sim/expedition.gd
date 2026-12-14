@@ -208,7 +208,7 @@ func spawn_enemy(kind:String,rank:String,at:Vector2,summoned:bool)->void:
 	if rank=="elite":
 		var affix:String=["swift","brutal","molten","warded"][posmod(seed_value+floor_index+next_id,4)]
 		enemies.back()["affix"]=affix
-		if affix=="brutal":enemies.back()["damage"]*=1.35
+		if affix=="brutal":enemies.back()["damage"]*=1.4
 	next_id+=1
 
 func valid_position(p:Vector2,radius:float=0.28)->bool:
@@ -274,7 +274,8 @@ func hit_enemy(e:Dictionary,raw:float,kind:String,can_miss:bool=true,bleed:float
 	var def:Dictionary=rules["enemies"][e["kind"]]
 	if e["rank"]=="boss" and pos.distance_to(center(plan["boss"]))>9:return false
 	if can_miss and rng.randf()>Combat.hit_chance(attack_rating,float(def["defense"]),balance):return false
-	var damage:=Combat.mitigate(raw*(1.25 if shrine_bonus>0 and kind=="physical" else 1.0)*(1.0+enemy_effect(e,"taken"))*(1.0+buff_value("dmg") if kind=="physical" else 1.0),kind,float(def["armor"])+enemy_effect(e,"armor")+(24.0 if e.get("affix","")=="warded" else 0.0),0,balance)
+	if raw<=0:return true
+	var damage:=Combat.mitigate(raw*(1.25 if shrine_bonus>0 and kind=="physical" else 1.0)*(1.0+enemy_effect(e,"taken"))*(1.0+buff_value("dmg") if kind=="physical" else 1.0),kind,float(def["armor"])+enemy_effect(e,"armor")+(40.0 if e.get("affix","")=="warded" else 0.0),0.15 if e.get("affix","")=="warded" and kind!="physical" else 0.0,balance)
 	if can_miss and rng.randf()<Combat.crit_chance(float(gear.get("attrs",{}).get("dex",10)),float(gear.get("crit",0)),balance):damage*=1.5
 	if kind=="physical" and shred and can_miss:damage*=1.15;shred=false
 	e["hp"]=maxf(0,float(e["hp"])-damage)
@@ -429,8 +430,8 @@ func apply_effect(e:Dictionary,status:Variant,duration:float=3.0)->void:
 		for i in range(warnings.size()-1,-1,-1):
 			if int(warnings[i]["source"])==int(e["id"]):warnings.remove_at(i)
 
-func skill_hit(e:Dictionary,s:Dictionary,raw:float,kind:String)->void:
-	if float(e["hp"])<=0:return
+func skill_hit(e:Dictionary,s:Dictionary,raw:float,kind:String)->bool:
+	if float(e["hp"])<=0:return false
 	if s["execute"] and float(e["hp"])/float(e["max_hp"])<0.3:raw*=1.8
 	var ep:Vector2=e["pos"]
 	var rear:bool=Vector2(e["facing"]).dot(ep.direction_to(pos))< -0.25
@@ -445,7 +446,7 @@ func skill_hit(e:Dictionary,s:Dictionary,raw:float,kind:String)->void:
 	var success:bool=false
 	for i in range(hits):
 		if float(e["hp"])<=0:break
-		if raw<=0 or hit_enemy(e,raw,kind,s["delivery"]!="zone"):success=true
+		if hit_enemy(e,raw,kind,s["delivery"]!="zone"):success=true
 	if success:
 		var duration:float=5
 		var effect:Variant=s["status"]
@@ -458,9 +459,7 @@ func skill_hit(e:Dictionary,s:Dictionary,raw:float,kind:String)->void:
 			if float(effect.get("fear",0))>0:duration=float(effect["fear"])
 		apply_effect(e,effect,duration)
 		if rear and s["id"]=="night_cut" and gear.get("uniques",[]).has("hem_thread"):apply_effect(e,{"id":"bleed","dps":4})
-		if float(s["pull"])>0 and e["rank"]!="boss":
-			var pull_target:Vector2=s.get("zone_origin",pos)
-			e["pos"]=slide(ep,ep.direction_to(pull_target)*minf(ep.distance_to(pull_target),float(s["pull"])),0.2)
+		return success
 
 func cast(primary:bool,aim:Vector2)->void:
 	if outcome!="play" or dodge_timer>0 or windup>0:return
@@ -469,7 +468,7 @@ func cast(primary:bool,aim:Vector2)->void:
 	if float(skill_cds.get(id,0))>0:return
 	if not s["tags"].is_empty() and not s["tags"].any(func(tag:String)->bool:return gear.get("tags",[]).has(tag)):return
 	if mana<float(s["mana"]) or stamina<float(s["stamina"]):return
-	if s["delivery"]=="projectile" and projectiles.size()+int(s["count"])+(1 if id=="lector_bolt" and gear.get("uniques",[]).has("unwritten_page") else 0)>32:return
+	if s["delivery"]=="projectile" and projectiles.size()+int(s["count"])>32:return
 	if s["delivery"]=="zone" and zones.size()>=12:return
 	var direction:=pos.direction_to(aim)
 	if direction.length()<0.01:direction=facing
@@ -488,7 +487,7 @@ func cast(primary:bool,aim:Vector2)->void:
 		raw+=rng.randf_range(float(s["flat"]["min"]),float(s["flat"]["max"]))*(1.0+0.15*(rank-1))+float(gear.get("flat",{}).get(kind,0))
 	if kind=="fire":raw*=1.0+float(gear.get("firePct",0))
 	raw*=specialization_multiplier(kind,String(s["delivery"]))
-	if s["delivery"]!="self":stealth_timer=0
+	stealth_timer=0
 	match s["delivery"]:
 		"self":
 			if id=="ashen_break":shred=true
@@ -498,7 +497,7 @@ func cast(primary:bool,aim:Vector2)->void:
 				buffs[id]=b
 			if float(s["stealth"])>0:stealth_timer=float(s["stealth"])
 			if s["consumePotion"]:
-				var index:int=0 if potions[0]>0 and (hp<max_hp or potions[1]<=0) else 1
+				var index:int=0 if potions[0]>0 else 1
 				potion(index)
 				if index==0:hp=minf(max_hp,hp+45)
 				else:mana=minf(max_mana,mana+30)
@@ -514,16 +513,15 @@ func cast(primary:bool,aim:Vector2)->void:
 			if zones.size()<12:zones.append({"pos":location,"radius":s["radius"],"damage":raw,"delay":s["delay"],"life":float(s["delay"])+float(s["lifetime"]),"tick":0.0,"period":s["tick"],"skill":s,"type":kind})
 		"projectile":
 			var count:int=int(s["count"])
-			if id=="lector_bolt" and gear.get("uniques",[]).has("unwritten_page"):count+=1
 			for i in range(count):
 				if projectiles.size()>=32:break
 				var spread:float=float(s["spread"])
-				if count>1 and spread==0 and id=="lector_bolt":spread=12
 				var angle:float=deg_to_rad((float(i)-float(count-1)/2.0)*spread)
 				launch(pos,direction.rotated(angle),float(s["speed"]),maxf(float(s["range"]),float(s["speed"])*float(s["lifetime"])),raw,kind,true)
 				projectiles.back()["skill"]=s
 				projectiles.back()["pierce"]=int(s["pierce"])+(1 if id=="lector_bolt" and gear.get("uniques",[]).has("unwritten_page") else 0)
 				projectiles.back()["hits"]=[]
+				projectiles.back()["split"]=id=="lector_bolt" and gear.get("uniques",[]).has("unwritten_page")
 	primary_cd=float(skill_cds.get(selected_skills[0],0));secondary_cd=float(skill_cds.get(selected_skills[1],0))
 
 func launch(at:Vector2,direction:Vector2,speed:float,distance:float,raw:float,kind:String,friendly:bool,bleed:float=0)->void:
@@ -574,7 +572,7 @@ func ai(e:Dictionary,dt:float)->void:
 	if dist<=float(def["range"]) and clear_line(ep,pos):
 		if float(e["cd"])<=0 and warnings.size()<8:
 			var shape:String="projectile" if e["kind"] in ["ash_cultist","brine_oracle"] else "line" if e["kind"]=="grave_brute" else "circle"
-			var delay:float=maxf(0.24,float(def["windup"])*(0.8 if e.get("affix","")=="swift" else 1.15 if e.get("affix","")=="brutal" else 1.0))
+			var delay:float=maxf(0.24,float(def["windup"])*(0.85 if e.get("affix","")=="swift" else 1.15 if e.get("affix","")=="brutal" else 1.0))
 			announce(e,ep,shape,ep.direction_to(pos),float(def["radius"]),delay)
 			e["cd"]=delay+float(def["recovery"])
 			e["recover"]=delay+float(def["recovery"])*0.45
@@ -601,7 +599,7 @@ func ai(e:Dictionary,dt:float)->void:
 		var delta:=ep-Vector2(other["pos"])
 		if delta.length()>0.01 and delta.length()<0.8:separation+=delta.normalized()*(0.8-delta.length())
 	direction=(direction+separation).limit_length()
-	var destination:=slide(ep,direction*float(def["speed"])*dt*(1.0-clampf(enemy_effect(e,"slow"),0,0.8)),0.2)
+	var destination:=slide(ep,direction*float(def["speed"])*dt*(1.35 if e.get("affix","")=="swift" else 0.9 if e.get("affix","")=="brutal" else 1.0)*(1.0-clampf(enemy_effect(e,"slow"),0,0.8)),0.2)
 	if e["rank"]!="boss" or destination.distance_to(center(plan["boss"]))<=8.5:e["pos"]=destination
 
 func boss_patterns(e:Dictionary,dt:float)->void:
@@ -730,8 +728,13 @@ func tick(dt:float,wish:Vector2,aim:Vector2,basic:bool,primary:bool,secondary:bo
 				for e in enemies:
 					if float(e["hp"])>0 and at.distance_to(e["pos"])<0.6 and not shot.get("hits",[]).has(e["id"]):
 						if shot.has("skill"):
-							skill_hit(e,shot["skill"],float(shot["damage"]),String(shot["type"]))
+							var hit:bool=skill_hit(e,shot["skill"],float(shot["damage"]),String(shot["type"]))
 							shot["hits"].append(e["id"])
+							if hit and bool(shot.get("split",false)) and projectiles.size()<32:
+								shot["split"]=false
+								var branch:Dictionary=shot.duplicate(true)
+								branch["direction"]=Vector2(shot["direction"]).rotated(deg_to_rad(18.0));branch["damage"]=float(shot["damage"])*0.5;branch["left"]=11.2;branch["speed"]=14.0
+								projectiles.append(branch)
 							shot["pierce"]-=1
 							remove=int(shot["pierce"])<0
 						else:
@@ -750,15 +753,19 @@ func tick(dt:float,wish:Vector2,aim:Vector2,basic:bool,primary:bool,secondary:bo
 		zone["delay"]=float(zone["delay"])-dt
 		if float(zone["life"])<=0:zones.remove_at(i);continue
 		if float(zone["delay"])>0:continue
+		if not bool(zone.get("pulled",false)) and zone.has("skill") and float(zone["skill"]["pull"])>0:
+			zone["pulled"]=true
+			for e in enemies:
+				var ep:Vector2=e["pos"];var center_point:Vector2=zone["pos"]
+				if float(e["hp"])>0 and e["rank"]!="boss" and ep.distance_to(center_point)<=float(zone["radius"]):
+					e["pos"]=slide(ep,ep.direction_to(center_point)*minf(ep.distance_to(center_point),float(zone["skill"]["pull"])),0.2)
 		zone["tick"]=float(zone["tick"])-dt
 		if float(zone["tick"])<=0:
 			zone["tick"]=float(zone.get("period",0.5))
 			for e in enemies:
 				if float(e["hp"])>0 and Vector2(zone["pos"]).distance_to(e["pos"])<=float(zone["radius"]) and clear_line(zone["pos"],e["pos"]):
 					if zone.has("skill"):
-						var zone_skill:Dictionary=zone["skill"].duplicate()
-						zone_skill["zone_origin"]=zone["pos"]
-						skill_hit(e,zone_skill,float(zone["damage"]),String(zone["type"]))
+						skill_hit(e,zone["skill"],float(zone["damage"]),String(zone["type"]))
 					else:hit_enemy(e,float(zone["damage"]),"fire",false)
 	collect_nearby()
 
@@ -943,14 +950,15 @@ func use_shrine()->bool:
 			for i in range(tiles.size()):
 				if tiles[i]==1:discovered[str(i)]=true
 		"ash":
-			var sacrifice:int=-1
+			var sacrifices:Array[int]=[]
 			for i in range(inventory.size()):
-				if int(inventory[i]["rarity"])==1 and Catalog.valid_item(catalog,inventory[i]):sacrifice=i;break
-			var target:String=""
+				if int(inventory[i]["rarity"])==1 and Catalog.valid_item(catalog,inventory[i]):sacrifices.append(i)
+			var targets:Array[String]=[]
 			for slot in equipment:
-				if int(equipment[slot]["rarity"])==0:target=slot;break
-			if sacrifice<0 or target=="":return false
-			inventory.remove_at(sacrifice)
+				if int(equipment[slot]["rarity"])==0:targets.append(slot)
+			if sacrifices.is_empty() or targets.is_empty():return false
+			var target:String=targets[rng.randi_range(0,targets.size()-1)]
+			inventory.remove_at(sacrifices[rng.randi_range(0,sacrifices.size()-1)])
 			var rolled:=Catalog.make_item(catalog,rng,1,int(equipment[target]["ilvl"]))
 			equipment[target]["rarity"]=1
 			equipment[target]["affixes"]=[rolled["affixes"][0]]
@@ -1082,6 +1090,7 @@ func restore(saved:Dictionary)->bool:
 	if not saved.get("inventory") is Array or saved["inventory"].size()>40 or not saved.get("potions") is Array or saved["potions"].size()!=2:return false
 	if not saved.get("enemies") is Array or saved["enemies"].size()>40 or not saved.get("drops") is Array or saved["drops"].size()>1000:return false
 	if not saved.get("lore_seen") is Array or saved["lore_seen"].size()>16 or not saved.get("weapon_name") is String:return false
+	var seen_enemies:Dictionary={}
 	for e in saved["enemies"]:
 		if not e is Dictionary or not rules["enemies"].has(e.get("kind")) or not rules["rank"].has(e.get("rank")):return false
 		for key in ["pos","home","facing"]:
@@ -1089,9 +1098,20 @@ func restore(saved:Dictionary)->bool:
 		for key in ["id","hp","max_hp","damage","cd","recover","path_cd","bleed","bleed_time"]:
 			var n:Variant=e.get(key)
 			if not (n is float or n is int) or not is_finite(float(n)):return false
-		if not e.get("summoned") is bool:return false
+		if not e.get("summoned") is bool or int(e["id"])<0 or seen_enemies.has(int(e["id"])) or float(e["max_hp"])<=0 or float(e["hp"])<0 or float(e["hp"])>float(e["max_hp"]):return false
+		seen_enemies[int(e["id"])]=true
+		if e.has("effects"):
+			if not e["effects"] is Dictionary or e["effects"].size()>24:return false
+			for key in e["effects"]:
+				var effect:Variant=e["effects"][key]
+				if not effect is Dictionary or not effect.has("left"):return false
+				for field in effect:
+					if field=="id":continue
+					var val:Variant=effect[field]
+					if not (val is float or val is int) or not is_finite(float(val)) or absf(float(val))>100000:return false
 	for d in saved["drops"]:
 		if not d is Dictionary or not point_valid(d.get("pos")) or not d.has("gold") or not d.has("rarity") or not d.has("name") or not d.has("power"):return false
+		if d.has("item") and not Catalog.valid_item(catalog,d["item"]):return false
 	for item in saved["inventory"]:
 		if not item is Dictionary or not item.get("name") is String or not (item.get("power") is float or item.get("power") is int):return false
 	for n in saved["potions"]:

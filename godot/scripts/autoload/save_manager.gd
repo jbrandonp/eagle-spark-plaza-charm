@@ -45,3 +45,10 @@ func write_slot(snapshot:Dictionary)->bool:
 		if FileAccess.file_exists(BACKUP_PATH):DirAccess.copy_absolute(backup,final_path)
 		return false
 	return true
+
+func read_candidates()->Array[Dictionary]:
+	var candidates:Array[Dictionary]=[]
+	for path in [SLOT_PATH,BACKUP_PATH]:
+		var data:=read_path(path)
+		if not data.is_empty():candidates.append(data)
+	return candidates
