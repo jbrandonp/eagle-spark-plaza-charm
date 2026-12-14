@@ -67,6 +67,9 @@ var spike_timer: float = 4
 var summon_timer: float = 5
 var boss_engaged: bool = false
 var exit_warning: bool = false
+var lore_seen: Array[String] = []
+var lore_nodes: Array[Dictionary] = []
+var lore_data: Array = []
 
 func _init(campaign:Dictionary, combat:Dictionary, traits:Dictionary, class_data:Dictionary, floor_data:Array, selected:String, seed_number:int)->void:
 	rules=campaign
@@ -126,8 +129,12 @@ func load_floor(index:int)->void:
 	for spawn in plan["spawns"]:
 		spawn_enemy(String(spawn["enemy"]),String(spawn["rank"]),center(spawn["tile"]),false)
 	message="%s — trouve le gardien."%floors[index-1]["name"]
+	place_lore()
 
 func spawn_enemy(kind:String,rank:String,at:Vector2,summoned:bool)->void:
+	if enemies.size()>=40:
+		for i in range(enemies.size()-1,-1,-1):
+			if bool(enemies[i]["summoned"]) and float(enemies[i]["hp"])<=0:enemies.remove_at(i)
 	if enemies.size()>=40:return
 	var e:Dictionary=rules["enemies"][kind]
 	var mult:Dictionary=rules["rank"][rank]
@@ -515,7 +522,11 @@ func interact()->void:
 		gold=floori(gold*0.9)
 		load_floor(floor_index)
 		return
-	if outcome!="play" or not objective_dead or pos.distance_to(center(plan["boss"]))>2:return
+	if outcome!="play":return
+	for lore in lore_nodes:
+		if not lore_seen.has(lore["id"]) and pos.distance_to(lore["pos"])<1.6:
+			lore_seen.append(lore["id"]);message="%s — %s"%[lore["title"],lore["body"]];return
+	if not objective_dead or pos.distance_to(center(plan["boss"]))>2:return
 	if floor_index<4:
 		load_floor(floor_index+1)
 	else:
@@ -525,3 +536,98 @@ func interact()->void:
 			return
 		outcome="win"
 		message="Veyre a encore un ciel. Échap : retour."
+
+func place_lore()->void:
+	lore_nodes.clear()
+	var i:int=0
+	for entry in lore_data:
+		if int(entry["floor"])!=floor_index:continue
+		var room:Dictionary=plan["rooms"][i%plan["rooms"].size()]
+		var node:Dictionary=entry.duplicate()
+		node["pos"]=center(room["center"]+Vector2i(-1,-1))
+		lore_nodes.append(node)
+		i+=1
+
+static func pack_point(point:Vector2)->Array:
+	return [point.x,point.y]
+
+static func point_valid(value:Variant)->bool:
+	return value is Array and value.size()==2 and (value[0] is float or value[0] is int) and (value[1] is float or value[1] is int) and is_finite(float(value[0])) and is_finite(float(value[1]))
+
+static func unpack_point(value:Array)->Vector2:
+	return Vector2(float(value[0]),float(value[1]))
+
+func snapshot()->Dictionary:
+	var stored_enemies:Array[Dictionary]=[]
+	for e in enemies:
+		var row:Dictionary=e.duplicate(true)
+		for key in ["pos","home","facing"]:row[key]=pack_point(e[key])
+		row["route"]=[]
+		stored_enemies.append(row)
+	var stored_drops:Array[Dictionary]=[]
+	for d in drops:
+		var row:Dictionary=d.duplicate(true)
+		row["pos"]=pack_point(d["pos"])
+		stored_drops.append(row)
+	return {"version":1,"class":class_id,"seed":str(seed_value),"rng":str(rng.state),"floor":floor_index,"pos":pack_point(pos),"hp":hp,"max_hp":max_hp,"mana":mana,"max_mana":max_mana,"stamina":stamina,"armor":armor,"ar":attack_rating,"gold":gold,"level":level,"xp":xp,"skill_points":skill_points,"primary_rank":primary_rank,"secondary_rank":secondary_rank,"potions":potions.duplicate(),"inventory":inventory.duplicate(true),"weapon_power":weapon_power,"weapon_name":weapon_name,"enemies":stored_enemies,"drops":stored_drops,"next_id":next_id,"objective_dead":objective_dead,"boss_engaged":boss_engaged,"vow":vow,"deaths":deaths,"kills":kills,"seconds":seconds,"lore_seen":lore_seen.duplicate(),"outcome":outcome}
+
+func restore(saved:Dictionary)->bool:
+	if int(saved.get("version",0))!=1 or saved.get("class","")!=class_id or str(saved.get("seed",""))!=str(seed_value):return false
+	var index:int=int(saved.get("floor",0))
+	if index<1 or index>4 or not point_valid(saved.get("pos")):return false
+	var numbers:Array[String]=["hp","max_hp","mana","max_mana","stamina","armor","ar","gold","level","xp","skill_points","primary_rank","secondary_rank","weapon_power","next_id","deaths","kills","seconds"]
+	for key in numbers:
+		var value:Variant=saved.get(key)
+		if not (value is float or value is int) or not is_finite(float(value)) or float(value)<0:return false
+	if int(saved["level"])<1 or int(saved["level"])>30 or float(saved["max_hp"])<=0 or float(saved["weapon_power"])<1:return false
+	if not saved.get("inventory") is Array or saved["inventory"].size()>40 or not saved.get("potions") is Array or saved["potions"].size()!=2:return false
+	if not saved.get("enemies") is Array or saved["enemies"].size()>40 or not saved.get("drops") is Array or saved["drops"].size()>1000:return false
+	if not saved.get("lore_seen") is Array or saved["lore_seen"].size()>12 or not saved.get("weapon_name") is String:return false
+	for e in saved["enemies"]:
+		if not e is Dictionary or not rules["enemies"].has(e.get("kind")) or not rules["rank"].has(e.get("rank")):return false
+		for key in ["pos","home","facing"]:
+			if not point_valid(e.get(key)):return false
+		for key in ["id","hp","max_hp","damage","cd","recover","path_cd","bleed","bleed_time"]:
+			var n:Variant=e.get(key)
+			if not (n is float or n is int) or not is_finite(float(n)):return false
+		if not e.get("summoned") is bool:return false
+	for d in saved["drops"]:
+		if not d is Dictionary or not point_valid(d.get("pos")) or not d.has("gold") or not d.has("rarity") or not d.has("name") or not d.has("power"):return false
+	for item in saved["inventory"]:
+		if not item is Dictionary or not item.get("name") is String or not (item.get("power") is float or item.get("power") is int):return false
+	for n in saved["potions"]:
+		if not (n is float or n is int) or int(n)<0 or int(n)>20:return false
+	load_floor(index)
+	pos=unpack_point(saved["pos"])
+	if not valid_position(pos):pos=center(plan["start"])
+	max_hp=float(saved["max_hp"]);hp=clampf(float(saved["hp"]),0.0,max_hp)
+	max_mana=float(saved["max_mana"]);mana=clampf(float(saved["mana"]),0.0,max_mana)
+	stamina=clampf(float(saved["stamina"]),0,100);armor=float(saved["armor"]);attack_rating=float(saved["ar"])
+	gold=int(saved["gold"]);level=int(saved["level"]);xp=int(saved["xp"]);skill_points=int(saved["skill_points"])
+	primary_rank=clampi(int(saved["primary_rank"]),1,5);secondary_rank=clampi(int(saved["secondary_rank"]),1,5)
+	potions.assign([int(saved["potions"][0]),int(saved["potions"][1])])
+	inventory.assign(saved["inventory"])
+	weapon_power=float(saved["weapon_power"]);weapon_name=saved["weapon_name"]
+	enemies.clear()
+	for original in saved["enemies"]:
+		var row:Dictionary=original.duplicate(true)
+		for key in ["pos","home","facing"]:row[key]=unpack_point(row[key])
+		row["route"]=[]
+		enemies.append(row)
+	drops.clear()
+	for original in saved["drops"]:
+		var row:Dictionary=original.duplicate(true)
+		row["pos"]=unpack_point(row["pos"])
+		drops.append(row)
+	next_id=int(saved["next_id"])
+	objective_dead=bool(saved.get("objective_dead",false));boss_engaged=bool(saved.get("boss_engaged",false));vow=bool(saved.get("vow",false))
+	deaths=int(saved["deaths"]);kills=int(saved["kills"]);seconds=float(saved["seconds"])
+	lore_seen.clear()
+	for id in saved["lore_seen"]:
+		if id is String and not lore_seen.has(id):lore_seen.append(id)
+	var restored_outcome:String=str(saved.get("outcome","play"))
+	outcome=restored_outcome if restored_outcome in ["play","win","dead"] else "play"
+	var state_text:String=str(saved.get("rng",""))
+	if state_text.is_valid_int():rng.state=state_text.to_int()
+	message="Le registre te rend ton nom. Partie chargée."
+	return true

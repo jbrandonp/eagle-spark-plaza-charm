@@ -2,6 +2,7 @@ extends Node3D
 const Expedition = preload("res://scripts/sim/expedition.gd")
 const Movement = preload("res://scripts/sim/movement.gd")
 const Dungeon = preload("res://scripts/sim/dungeon.gd")
+const AudioDirector = preload("res://scripts/audio_director.gd")
 var sim: RefCounted
 var world_root:Node3D
 var player:MeshInstance3D
@@ -15,6 +16,10 @@ var warning_pool:Array[MeshInstance3D]=[]
 var shot_pool:Array[MeshInstance3D]=[]
 var drop_pool:Array[MeshInstance3D]=[]
 var zone_pool:Array[MeshInstance3D]=[]
+var enemy_labels:Array[Label3D]=[]
+var lore_pool:Array[MeshInstance3D]=[]
+var audio:Node
+var autosave_timer:float=0
 var aim:=Vector2.ZERO
 var enemy_colors:Dictionary={"bone_thrall":"#cbbba4","crypt_bat":"#6d5a78","ash_cultist":"#a25639","grave_brute":"#72614f","mournful_sacristan":"#b58d57"}
 
@@ -38,6 +43,10 @@ func box(parent:Node3D,size:Vector3,color:Color)->MeshInstance3D:
 
 func _ready()->void:
 	sim=Expedition.new(data("campaign"),data("balance"),data("design_v3"),data("classes"),data("floors"),String(Game.class_id),Game.run_seed)
+	sim.lore_data=data("lore")
+	sim.place_lore()
+	audio=AudioDirector.new()
+	add_child(audio)
 	var env:=WorldEnvironment.new()
 	var setting:=Environment.new()
 	setting.background_mode=Environment.BG_COLOR
@@ -65,6 +74,13 @@ func _ready()->void:
 		actor_mesh.radius=0.38
 		actor_mesh.height=1.4
 		enemy_pool.append(figure(self,actor_mesh,Color("#cbbba4")))
+		var label:=Label3D.new()
+		label.billboard=BaseMaterial3D.BILLBOARD_ENABLED
+		label.font_size=28
+		label.pixel_size=0.005
+		label.outline_size=5
+		add_child(label)
+		enemy_labels.append(label)
 		drop_pool.append(box(self,Vector3(0.3,0.3,0.3),Color("#d4a017")))
 	for i in range(24):
 		var disc:=CylinderMesh.new()
@@ -83,6 +99,7 @@ func _ready()->void:
 		disc.bottom_radius=1
 		disc.height=0.02
 		zone_pool.append(figure(self,disc,Color("#9c5730"),true))
+	for i in range(3):lore_pool.append(box(self,Vector3(0.55,0.65,0.25),Color("#c3b9a2")))
 	var ui:=CanvasLayer.new()
 	add_child(ui)
 	hud=Label.new()
@@ -95,7 +112,7 @@ func _ready()->void:
 	var actions:=HBoxContainer.new()
 	actions.position=Vector2(24,200)
 	ui.add_child(actions)
-	for action in [["Équiper le meilleur","equip"],["+ Sort 1","primary"],["+ Sort 2","secondary"],["Serment du fer","vow"]]:
+	for action in [["Équiper le meilleur","equip"],["+ Sort 1","primary"],["+ Sort 2","secondary"],["Serment du fer","vow"],["Sauver","save"],["Charger","load"],["Musique","music"]]:
 		var button:=Button.new()
 		button.text=action[0]
 		button.pressed.connect(menu_action.bind(action[1]))
@@ -110,6 +127,9 @@ func menu_action(action:String)->void:
 		"secondary":sim.upgrade(false)
 		"vow":
 			if sim.kills==0:sim.vow=not sim.vow
+		"save":save_run()
+		"load":load_run()
+		"music":audio.toggle_music()
 
 func p3(at:Vector2,y:float=0)->Vector3:
 	return Vector3(at.x,y,at.y)
@@ -142,6 +162,26 @@ func rebuild_floor()->void:
 	mat.albedo_color=palette[visual_floor-1]
 	visual.material_override=mat
 	world_root.add_child(visual)
+	var walls:=MultiMesh.new()
+	walls.transform_format=MultiMesh.TRANSFORM_3D
+	var stone:=BoxMesh.new()
+	stone.size=Vector3(1.95,0.65,1.95)
+	walls.mesh=stone
+	var wall_coords:Array[Vector2i]=[]
+	for z in range(Dungeon.SIZE):
+		for x in range(Dungeon.SIZE):
+			var cell:=Vector2i(x,z)
+			if Dungeon.walkable(tiles,cell):continue
+			for dir in Dungeon.DIRS:
+				if Dungeon.walkable(tiles,cell+dir):wall_coords.append(cell);break
+	walls.instance_count=wall_coords.size()
+	for i in range(wall_coords.size()):walls.set_instance_transform(i,Transform3D(Basis.IDENTITY,p3(Expedition.center(wall_coords[i]),0.325)))
+	var wall_view:=MultiMeshInstance3D.new()
+	wall_view.multimesh=walls
+	var wall_mat:=StandardMaterial3D.new()
+	wall_mat.albedo_color=palette[visual_floor-1].darkened(0.4)
+	wall_view.material_override=wall_mat
+	world_root.add_child(wall_view)
 	var gate:=box(world_root,Vector3(1.5,0.12,1.5),Color("#a68145"))
 	gate.position=p3(Expedition.center(sim.plan["boss"]),0.04)
 	player.position=p3(sim.pos,0.65)
@@ -157,11 +197,18 @@ func update_visuals()->void:
 	for i in range(enemy_pool.size()):
 		var visual:=enemy_pool[i]
 		visual.visible=i<sim.enemies.size() and float(sim.enemies[i]["hp"])>0
+		enemy_labels[i].visible=false
 		if not visual.visible:continue
 		var e:Dictionary=sim.enemies[i]
 		visual.position=p3(e["pos"],0.7)
 		visual.scale=Vector3.ONE*(1.7 if e["rank"]=="boss" else 1.15 if e["rank"]=="guardian" else 1.0)
 		tint(visual,Color(enemy_colors.get(e["kind"],"#cbbba4")))
+		if Vector2(e["pos"]).distance_to(sim.pos)<7.5:
+			var label:=enemy_labels[i]
+			label.visible=true
+			label.position=visual.position+Vector3(0,1.1*visual.scale.y,0)
+			label.text="%s %d/%d"%[sim.rules["enemies"][e["kind"]]["name"],e["hp"],e["max_hp"]]
+			label.modulate=Color("#efc778") if e["rank"]!="normal" else Color("#e8dfd2")
 	for i in range(warning_pool.size()):
 		var visual:=warning_pool[i]
 		visual.visible=i<sim.warnings.size()
@@ -199,6 +246,10 @@ func update_visuals()->void:
 			var drop:Dictionary=sim.drops[i]
 			visual.position=p3(drop["pos"],0.25)
 			tint(visual,Color("#ff7a18" if int(drop["rarity"])==4 else "#d4a017" if int(drop["gold"])>0 else "#93b7d9"))
+	for i in range(lore_pool.size()):
+		var visual:=lore_pool[i]
+		visual.visible=i<sim.lore_nodes.size() and not sim.lore_seen.has(sim.lore_nodes[i]["id"])
+		if visual.visible:visual.position=p3(sim.lore_nodes[i]["pos"],0.35)
 	var skill:Dictionary=sim.rules["skills"][sim.class_id]
 	hud.text="%s • %s • niv. %d • %d or\nVie %d/%d | Mana %d/%d | Souffle %d\n%s (%.1fs) • %s (%.1fs) • %s"%[sim.floors[sim.floor_index-1]["name"],sim.class_id,sim.level,sim.gold,sim.hp,sim.max_hp,sim.mana,sim.max_mana,sim.stamina,skill["primary"]["name"],sim.primary_cd,skill["secondary"]["name"],sim.secondary_cd,sim.weapon_name]
 	status.text="%s\nSac %d | Fioles %d/%d | Gestes %d | %s\nZQSD/WASD • clic gauche : cible/déplacement • clic droit : sort • E : geste • Espace • F • Échap"%[sim.message,sim.inventory.size(),sim.potions[0],sim.potions[1],sim.skill_points,"Serment actif" if sim.vow else "Sans serment"]
@@ -222,7 +273,13 @@ func _physics_process(delta:float)->void:
 		var dead:bool=sim.outcome=="dead"
 		sim.interact()
 		if previous!=sim.floor_index or dead:rebuild_floor()
+	if Input.is_action_just_pressed("save"):save_run()
+	if Input.is_action_just_pressed("load"):load_run()
+	autosave_timer+=delta
+	if autosave_timer>=20 and sim.outcome=="play":save_run(false);autosave_timer=0
+	audio.observe(sim)
 	if Input.is_action_just_pressed("pause"):
+		if sim.outcome!="dead":save_run(false)
 		get_tree().change_scene_to_file("res://scenes/town.tscn")
 		return
 	update_visuals()
@@ -230,3 +287,24 @@ func _physics_process(delta:float)->void:
 
 func _unhandled_input(event:InputEvent)->void:
 	if event is InputEventMouseButton and event.pressed and event.button_index==MOUSE_BUTTON_LEFT:sim.set_click(cursor())
+
+func save_run(notify:bool=true)->void:
+	if sim.outcome=="dead":return
+	var ok:bool=SaveManager.write_slot(sim.snapshot())
+	if notify:sim.message="Sauvegarde native écrite." if ok else "Sauvegarde impossible."
+
+func load_run()->void:
+	var saved:Dictionary=SaveManager.read_slot()
+	if saved.is_empty():
+		sim.message="Aucune sauvegarde native valide."
+		return
+	var candidate:RefCounted=Expedition.new(data("campaign"),data("balance"),data("design_v3"),data("classes"),data("floors"),str(saved.get("class","ashen")),str(saved.get("seed","1")).to_int())
+	candidate.lore_data=data("lore")
+	if not candidate.restore(saved):
+		sim.message="Sauvegarde native incompatible."
+		return
+	sim=candidate
+	Game.class_id=StringName(sim.class_id)
+	Game.run_seed=sim.seed_value
+	rebuild_floor()
+	audio.reset_state()

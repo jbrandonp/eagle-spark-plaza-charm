@@ -20,3 +20,5 @@ Native 200-plan fixtures, headless import and exploration scene boot passed in r
 ## Native integrated expedition prototype
 
 N in town opens a separate first integrated native run. It connects the generator, movement, click targeting, all three starter skill pairs, resource costs, announced attacks, projectiles, XP, gold, simplified equipment drops, guardian-locked floor progression, boss phase hazards, retry and win. Scene pools are allocated up front. It is not complete web parity: no native full affix/inventory system, skill trees, persistent saves, shrines, mutators, final unique hooks, full art, sound or narrative. The newly authored tests cover class startup, guardian gate, reward and descent, dodge and death retry; runtime verification pending.
+
+Native save snapshot, checksum/backup slot, native lore markers, pooled local audio, HUD health labels and stone boundary meshes authored. These are development-quality assets; no final visual or listening acceptance. A separate native save is used, not cross-compatible with the browser. New fixtures are pending validation.

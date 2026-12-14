@@ -20,3 +20,5 @@ No commercial release, finished 3D campaign, professional assets, orchestral sco
 - 10,000 seeded boss rolls per condition: 5.30% legendary at MF 0, 9.79% at MF 150. Guardian rolls had no legendary.
 - Build, typecheck and Godot headless passed. First browser test failed waiting for the game to mount after title clicks; the hydration readiness gate and improved diagnostics are in the next revision.
 - Native Godot exploration tests and scene boot passed in run 49188270841 (200 native plans); this is not full playthrough validation.
+
+Browser hydration gate fixed: run 49188358185 passed all jobs, including desktop/mobile Playwright. Native integrated expedition run 49188740467 passed the Godot job (headless startup and pure fixtures); later native presentation and persistence changes require revalidation.

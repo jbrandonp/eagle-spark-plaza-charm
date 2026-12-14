@@ -94,5 +94,13 @@ func _initialize() -> void:
 		check(run.immunity>0 and run.stamina<100,"native dodge")
 		run.gold=101;run.outcome="dead";run.interact()
 		check(run.gold==90 and run.floor_index==2 and run.outcome=="play","native restart")
+		var snapshot:Dictionary=JSON.parse_string(JSON.stringify(run.snapshot()))
+		var restored:=Expedition.new(campaign,balance,design,classes,floors,selected,12)
+		check(restored.restore(snapshot),"native snapshot restored")
+		check(restored.gold==run.gold and restored.floor_index==run.floor_index and restored.enemies.size()==run.enemies.size(),"native snapshot parity")
+		check(restored.rng.state==run.rng.state,"native RNG restored")
+		var malformed:Dictionary=snapshot.duplicate(true)
+		malformed["floor"]=99
+		check(not restored.restore(malformed),"native invalid snapshot rejected")
 	print("Godot foundation checks; failures: ", failures)
 	quit(1 if failures else 0)
