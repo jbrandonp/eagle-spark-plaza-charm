@@ -69,13 +69,16 @@ declare global {
 
 const SAVE_KEY = "sota-save-v1"
 const BACKUP_KEY = "sota-save-v1-backup"
+const memorySaves = new Map<string,string>()
+function getStored(key:string){try{return localStorage.getItem(key)??memorySaves.get(key)??null}catch{return memorySaves.get(key)??null}}
+function setStored(key:string,value:string){memorySaves.set(key,value);try{localStorage.setItem(key,value);return true}catch{return false}}
 function loadSettings(w: World) {try {Object.assign(w,parseSettings(localStorage.getItem(SETTINGS_KEY)))}catch{}}
 function storeSettings(w: World) {try {localStorage.setItem(SETTINGS_KEY,JSON.stringify({thick:w.thick,useHitstop:w.useHitstop,reduceMotion:w.reduceMotion,sfx:w.sfx,music:w.music,volume:w.volume}))}catch{}}
 
 function readSave(): SaveBlob | null {
   try {
-    const raw = localStorage.getItem(SAVE_KEY)
-    return (raw ? decodeSave(raw) : null) ?? decodeSave(localStorage.getItem(BACKUP_KEY) ?? "")
+    const raw = getStored(SAVE_KEY)
+    return (raw ? decodeSave(raw) : null) ?? decodeSave(getStored(BACKUP_KEY) ?? "")
   } catch {
     return null
   }
@@ -85,9 +88,9 @@ function writeSave(w: World): boolean {
   if (w.mode === "dead") return false
   try {
     const encoded=encodeSave(toSave(w))
-    const previous=localStorage.getItem(SAVE_KEY)
-    if(previous && decodeSave(previous)) localStorage.setItem(BACKUP_KEY,previous)
-    localStorage.setItem(SAVE_KEY,encoded)
+    const previous=getStored(SAVE_KEY)
+    if(previous && decodeSave(previous)) setStored(BACKUP_KEY,previous)
+    if(!setStored(SAVE_KEY,encoded)){w.log="Stockage indisponible : sauvegarde de session seulement. Exporte ta partie."}
     return true
   } catch {
     w.log = "Sauvegarde impossible. La partie précédente est conservée."
@@ -103,6 +106,8 @@ export function AbyssGame() {
   const [seedText, setSeedText] = useState("1")
   const [hasSave, setHasSave] = useState(false)
   const [ready,setReady]=useState(false)
+  const [transferText,setTransferText]=useState("")
+  const [transferNote,setTransferNote]=useState("")
   const [, bump] = useState(0)
   const joy = useRef({ x: 0, y: 0, id: -1 })
 
@@ -144,7 +149,7 @@ export function AbyssGame() {
       }
       audioFrame(world)
       const rect = canvas.getBoundingClientRect()
-      const dpr = Math.min(2, window.devicePixelRatio || 1)
+      const dpr = Math.min(window.matchMedia("(pointer: coarse)").matches?1.5:2, window.devicePixelRatio || 1, Math.sqrt(2500000/Math.max(1,rect.width*rect.height)))
       const w = Math.max(1, Math.floor(rect.width * dpr))
       const h = Math.max(1, Math.floor(rect.height * dpr))
       if (canvas.width !== w || canvas.height !== h) {
@@ -209,6 +214,10 @@ export function AbyssGame() {
     window.addEventListener("keyup", up)
     const clear = () => {world.keys.clear();world.edge.clear();world.click=null;world.skillBuffer=null;world.dodgeBuffer=0;joy.current={x:0,y:0,id:-1}; if(world.mode==="play"&&world.overlay==="none")world.overlay="pause"}
     window.addEventListener("blur", clear)
+    const hide=()=>{if(document.hidden){clear();writeSave(world)}}
+    const pagehide=()=>{clear();writeSave(world)}
+    document.addEventListener("visibilitychange",hide)
+    window.addEventListener("pagehide",pagehide)
 
     window.__controlsTest = {
       getYaw: () => world.player.facing,
@@ -223,6 +232,8 @@ export function AbyssGame() {
       window.removeEventListener("keydown", down)
       window.removeEventListener("keyup", up)
       window.removeEventListener("blur", clear)
+      document.removeEventListener("visibilitychange",hide)
+      window.removeEventListener("pagehide",pagehide)
       delete window.__controlsTest
     }
   }, [screen])
@@ -246,7 +257,7 @@ export function AbyssGame() {
   const d = world ? derive(world) : null
 
   return (
-    <main data-game-ready={ready?"true":"false"} className="relative h-dvh w-full overflow-hidden bg-bg text-fg">
+    <main data-game-ready={ready?"true":"false"} className="sota-root relative h-dvh w-full overflow-hidden bg-bg text-fg">
       <canvas
         ref={canvasRef}
         className="absolute inset-0 h-full w-full touch-none" aria-label="Vue du donjon de Veyre"
@@ -327,6 +338,7 @@ export function AbyssGame() {
                 Reprendre
               </button>
             </div>
+            <details className="text-sm text-muted"><summary>Importer une sauvegarde</summary><textarea aria-label="Code de sauvegarde" className="btn mt-2 w-full" rows={3} value={transferText} onChange={e=>setTransferText(e.target.value)}/><button className="btn mt-2" onClick={()=>{const s=decodeSave(transferText);if(!s){setTransferNote("Code invalide.");return}start(s.classId,s.seed,s);setTransferNote("")}}>Importer et jouer</button><p role="status">{transferNote}</p></details>
             <p className="text-sm text-muted">
               ZQSD ou WASD selon le clavier. Clic gauche pour marcher ou frapper. Clic droit : sort. Espace : esquive. E : second sort. F : parler, coffre, escalier.
             </p>
@@ -336,7 +348,7 @@ export function AbyssGame() {
 
       {screen === "play" && world && d && (
         <>
-          <header className="pointer-events-none absolute top-0 left-0 right-36 p-3">
+          <header className="sota-header pointer-events-none absolute top-0 left-0 right-36 p-3">
             <p className="font-display text-2xl leading-none">{world.town ? "Veyre" : world.floorName}</p>
             <p className="text-sm text-muted">
               {world.mutator ? MUTATORS.find((m) => m.id === world.mutator)?.name : "Sans mutateur"} · graine {world.seed}
@@ -346,7 +358,7 @@ export function AbyssGame() {
             <p className="mt-1 max-w-md text-sm">{world.log}</p>
           </header>
 
-          <div className="pointer-events-none absolute bottom-3 left-3 flex items-end gap-3">
+          <div className="sota-vitals pointer-events-none absolute bottom-3 left-3 flex items-end gap-3">
             <Orb label="Vie" value={world.player.hp} max={d.maxHp} tone="blood" />
             <Orb label="Mana" value={world.player.mana} max={d.maxMana} tone="line" />
             <div className="w-16">
@@ -357,23 +369,24 @@ export function AbyssGame() {
             </div>
           </div>
 
-          <div className="pointer-events-none absolute bottom-3 left-1/2 flex -translate-x-1/2 gap-2">
+          <div className="sota-skills pointer-events-none absolute bottom-3 left-1/2 flex -translate-x-1/2 gap-2">
             <SkillChip label="Clic droit" name={SKILL_MAP[world.player.bar.primary]?.name ?? "—"} cd={world.player.cds[world.player.bar.primary] ?? 0} />
             <SkillChip label="E" name={SKILL_MAP[world.player.bar.secondary]?.name ?? "—"} cd={world.player.cds[world.player.bar.secondary] ?? 0} />
           </div>
 
-          <div className="absolute top-3 right-3 flex gap-2">
+          <div className="sota-nav absolute top-3 right-3 flex gap-2">
             <HudButton label="Sac" onClick={() => setOverlay(world, "inv", bump)} />
             <HudButton label="Âme" onClick={() => setOverlay(world, "char", bump)} />
+            <HudButton label="Carte" onClick={() => setOverlay(world,"map",bump)} />
             <HudButton label="Pause" onClick={() => setOverlay(world, "pause", bump)} />
           </div>
 
-          <p className="pointer-events-none absolute right-4 bottom-4 text-gold">
+          <p className="sota-gold pointer-events-none absolute right-4 bottom-4 text-gold">
             {world.gold} or · niv. {world.player.level}
           </p>
 
           {world.locked && bossAlive(world) && (
-            <div className="pointer-events-none absolute top-16 left-1/2 w-64 -translate-x-1/2">
+            <div className="sota-boss pointer-events-none absolute top-16 left-1/2 w-64 -translate-x-1/2">
               <p className="text-center font-display text-lg">Sacristain</p>
               <div className="h-2 bg-surface">
                 <div
@@ -384,7 +397,7 @@ export function AbyssGame() {
             </div>
           )}
 
-          <div className="absolute right-3 bottom-16 flex flex-col gap-2 md:hidden">
+          <div className="sota-touch-actions absolute right-3 bottom-16 flex flex-col gap-2 md:hidden">
             <Touch on={() => act(world, () => castSkill(world, "basic"))}>Frappe</Touch>
             <Touch on={() => act(world, () => requestSkill(world, "primary"))}>Sort</Touch>
             <Touch on={() => act(world, () => requestSkill(world, "secondary"))}>Geste</Touch>
@@ -395,10 +408,12 @@ export function AbyssGame() {
           </div>
 
           <div
-            className="absolute bottom-28 left-4 h-28 w-28 rounded-full border border-line bg-surface/80 md:hidden"
+            aria-label="Joystick de déplacement" data-testid="sota-joystick" className="sota-joystick absolute bottom-28 left-4 h-28 w-28 rounded-full border border-line bg-surface/80 md:hidden"
             onPointerDown={(e) => {
+              if(joy.current.id!==-1)return
               joy.current.id = e.pointerId
               e.currentTarget.setPointerCapture(e.pointerId)
+              const r=e.currentTarget.getBoundingClientRect();const x=(e.clientX-r.left-r.width/2)/(r.width/2),y=(e.clientY-r.top-r.height/2)/(r.height/2);const m=Math.max(1,Math.hypot(x,y));joy.current.x=x/m;joy.current.y=-y/m
             }}
             onPointerMove={(e) => {
               if (joy.current.id !== e.pointerId) return
@@ -410,11 +425,10 @@ export function AbyssGame() {
               joy.current.x = (x / m) * k
               joy.current.y = -(y / m) * k
             }}
-            onPointerUp={() => {
-              joy.current = { x: 0, y: 0, id: -1 }
-            }}
-            onPointerCancel={()=>{joy.current={x:0,y:0,id:-1}}}
-          />
+            onPointerUp={e => {if(joy.current.id===e.pointerId)joy.current = { x: 0, y: 0, id: -1 }}}
+            onPointerCancel={e=>{if(joy.current.id===e.pointerId)joy.current={x:0,y:0,id:-1}}}
+            onLostPointerCapture={e=>{if(joy.current.id===e.pointerId)joy.current={x:0,y:0,id:-1}}}
+          ><span aria-hidden="true" className="sota-joystick-knob" style={{transform:`translate(${joy.current.x*24}px,${-joy.current.y*24}px)`}}>✥</span></div>
 
           {world.overlay !== "none" && (
             <div className="absolute inset-0 flex items-end justify-center bg-bg/70 p-3 sm:items-center">
@@ -589,7 +603,7 @@ function HudButton({ label, onClick }: { label: string; onClick: () => void }) {
 }
 function Touch({ children, on }: { children: string; on: () => void }) {
   return (
-    <button className="btn pointer-events-auto min-w-24" onPointerDown={(e) => { e.stopPropagation(); on() }}>
+    <button className="btn pointer-events-auto min-w-24" onPointerDown={(e) => { e.stopPropagation(); e.preventDefault(); on() }} onClick={e=>{if(e.detail===0)on()}}>
       {children}
     </button>
   )
@@ -626,6 +640,7 @@ function Pause({
         {!world.town && <button className="btn" onClick={onAbandon}>Abandonner l’étage</button>}
         <button className="btn btn-gold" onClick={onTitle}>Titre</button>
       </div>
+      <SaveTransfer world={world}/>
       <RunSummary world={world} />
       <details className="mt-4"><summary className="text-gold">Registre des morts · {world.loreSeen.length}/12</summary>{world.loreSeen.map(id=>LORE_MAP[id]).filter(Boolean).map(l=><div key={l!.id} className="mt-2"><p>{l!.title}</p><p className="text-sm text-muted">{l!.body}</p></div>)}</details>
       <label className="mt-4 flex items-center gap-2">
@@ -643,6 +658,8 @@ function Pause({
     </div>
   )
 }
+
+function SaveTransfer({world}:{world:World}){const [code,setCode]=useState("");const [note,setNote]=useState("");return <details className="mt-4"><summary className="text-gold">Exporter la sauvegarde (PC / mobile)</summary><button className="btn mt-2" onClick={()=>{setCode(encodeSave(toSave(world)));setNote("Copie ce code pour le réimporter sur un autre appareil.")}}>Générer le code</button>{code&&<><textarea aria-label="Sauvegarde exportée" className="btn mt-2 w-full" rows={4} readOnly value={code} onFocus={e=>e.target.select()}/><button className="btn" onClick={async()=>{try{await navigator.clipboard.writeText(code);setNote("Code copié.")}catch{setNote("Sélectionne le code et copie-le manuellement.")}}}>Copier</button></>}<p role="status">{note}</p></details>}
 
 function ItemButton({ it, on }: { it: Item | null; on: () => void }) {
   if (!it) return <button className="btn h-12 w-full bg-bg" onClick={on} />

@@ -1,0 +1,30 @@
+html,body,#root{width:100%;height:100%;margin:0;overflow:hidden;overscroll-behavior:none}
+.sota-root{height:100%;height:100dvh;max-height:100%;isolation:isolate}
+.sota-root button{touch-action:manipulation}
+.sota-root canvas,.sota-joystick,.sota-touch-actions{touch-action:none;user-select:none;-webkit-user-select:none}
+.sota-joystick-knob{display:grid;place-items:center;position:absolute;inset:30%;border-radius:50%;border:1px solid #d4a017;background:#30251d;color:#d4a017;pointer-events:none}
+.sota-nav{right:max(12px,env(safe-area-inset-right));top:max(12px,env(safe-area-inset-top))}
+.sota-header{padding-top:max(12px,env(safe-area-inset-top));right:320px}
+@media (pointer:coarse),(max-width:900px){
+.sota-header{top:0;left:0;right:0;padding:8px 10px 0;max-height:112px;overflow:hidden}
+.sota-header p:first-child{font-size:20px}
+.sota-header p:not(:first-child){font-size:11px;line-height:1.2}
+.sota-nav{top:118px;left:8px;right:auto;gap:4px}
+.sota-nav button{padding:5px 9px;min-height:44px;font-size:12px}
+.sota-touch-actions{display:grid!important;grid-template-columns:repeat(2,minmax(64px,1fr));gap:5px;bottom:max(52px,calc(env(safe-area-inset-bottom) + 52px));right:max(8px,env(safe-area-inset-right))}
+.sota-touch-actions button{min-width:0;min-height:44px;padding:4px 7px;font-size:12px;background:#30251de8}
+.sota-joystick{display:block!important;bottom:max(70px,calc(env(safe-area-inset-bottom) + 70px));left:max(12px,env(safe-area-inset-left));width:106px;height:106px}
+.sota-vitals{bottom:max(6px,env(safe-area-inset-bottom));left:8px;gap:6px}
+.sota-vitals>div{width:48px}
+.sota-skills{display:none}
+.sota-gold{bottom:max(8px,env(safe-area-inset-bottom));right:8px;font-size:12px}
+.sota-boss{top:168px;width:180px}
+.sota-root .panel{max-width:100%;overflow-wrap:anywhere}
+}
+@media (max-height:500px) and (orientation:landscape){
+.sota-header{max-width:55%;max-height:84px}
+.sota-nav{top:6px;left:auto;right:6px}
+.sota-touch-actions{grid-template-columns:repeat(3,minmax(60px,1fr));bottom:42px}
+.sota-joystick{bottom:42px;width:100px;height:100px}
+.sota-boss{top:54px}
+}

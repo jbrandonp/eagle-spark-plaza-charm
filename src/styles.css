@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@source "./components/abyss-game.tsx";
 
 @theme {
   --color-bg: #0e0c10;
