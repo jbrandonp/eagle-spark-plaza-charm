@@ -195,7 +195,7 @@ func _ready()->void:
 	build_settings(ui)
 	build_pause(ui)
 	if WebHost.is_web():
-		for panel in [skills_panel,bag_panel,journal_panel,settings_panel]:panel.position.y=300
+		for panel in [skills_panel,bag_panel,journal_panel,settings_panel,pause_panel]:panel.position.y=300
 		if WebHost.touch_available():
 			touch_controls=preload("res://scripts/touch_controls.gd").new();ui.add_child(touch_controls)
 	if Game.resume_requested:
@@ -315,6 +315,19 @@ func refresh_bag()->void:
 	for spec in sim.crafting["specializations"]:
 		if spec["classId"]==sim.class_id:bag_button(spec_row,str(spec["name"]),choose_path.bind(spec["id"]))
 	bag_label("Voie active : "+str(sim.specialization_def().get("name","Aucune")))
+	bag_label("Contrats facultatifs : un par étage, à choisir à l’entrée.")
+	if sim.contract_id=="":
+		var contracts:=VBoxContainer.new();bag_list.add_child(contracts)
+		for id in sim.CONTRACTS:
+			var c:Dictionary=sim.CONTRACTS[id]
+			bag_button(contracts,"%s — %s (+%d essence)"%[c["name"],c["description"],c["reward"]],choose_contract.bind(id))
+	else:
+		var c:Dictionary=sim.CONTRACTS[sim.contract_id]
+		bag_label("%s : %d/%d%s"%[c["name"],sim.contract_progress(),c["target"]," — reçu" if sim.contract_claimed else ""])
+		bag_button(bag_list,"Réclamer le contrat",claim_contract)
+	bag_label("Sceaux : 70 or + 12 essence, objets rares/épiques niv. 7+. Bonus à 2 et 3 pièces.")
+	for id in Expedition.Relics.SETS:
+		bag_label("%s : %d/3"%[Expedition.Relics.SETS[id]["name"],sim.gear["sets"].get(id,0)])
 	var attrs:=HBoxContainer.new()
 	bag_list.add_child(attrs)
 	for key in ["str","dex","int","vit","nrg"]:bag_button(attrs,"%s %d +"%[key,sim.gear["attrs"][key]],allocate_stat.bind(key))
@@ -336,10 +349,12 @@ func refresh_bag()->void:
 	bag_label("Sac — vente et marchand près de l'entrée.")
 	for i in range(sim.inventory.size()):
 		var it:Dictionary=sim.inventory[i]
-		var row:=HBoxContainer.new()
+		var row:=HFlowContainer.new()
+		row.custom_minimum_size.x=580
 		bag_list.add_child(row)
 		var label:=Label.new()
 		label.text=describe_item(it)
+		label.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;label.custom_minimum_size.x=240
 		row.add_child(label)
 		bag_button(row,"Équiper",bag_equip.bind(i))
 		bag_button(row,"Coffre",bag_stash.bind(i))
@@ -348,6 +363,8 @@ func refresh_bag()->void:
 			bag_button(row,"Recycler",bag_salvage.bind(i))
 			if int(it["rarity"])<2:bag_button(row,"Promouvoir",bag_forge.bind(i,"promote"))
 			if int(it["rarity"])>0:bag_button(row,"Enchanter 1",bag_forge.bind(i,"enchant"))
+			if not it.has("sigil") and int(it["rarity"]) in [2,3] and int(it["ilvl"])>=7 and Expedition.Catalog.by_id(sim.catalog["bases"],it["baseId"])["slot"] in Expedition.Relics.SLOTS:
+				for id in Expedition.Relics.SETS:bag_button(row,"Sceau : "+str(Expedition.Relics.SETS[id]["name"]),bag_inscribe.bind(i,id))
 	bag_label("Coffre protégé %d/60 (accessible à l’entrée)"%sim.stash.size())
 	for i in range(sim.stash.size()):
 		var row:=HBoxContainer.new();bag_list.add_child(row)
@@ -356,6 +373,7 @@ func refresh_bag()->void:
 
 func describe_item(it:Dictionary)->String:
 	var result:String=str(it["name"])
+	if it.has("sigil"):result+=" ["+str(Expedition.Relics.SETS[it["sigil"]]["name"])+"]"
 	for roll in it.get("affixes",[]):
 		var a:=Expedition.Catalog.by_id(sim.catalog["affixes"],roll["id"])
 		result+=" | %s +%d"%[a["name"],roll["value"]]
@@ -365,6 +383,12 @@ func change_mix(value:float,kind:String)->void:
 	if kind=="Musique":audio.set_mix(value,audio.sfx_volume)
 	else:audio.set_mix(audio.music_volume,value)
 
+func choose_contract(id:String)->void:
+	sim.choose_contract(id);refresh_bag()
+func claim_contract()->void:
+	sim.claim_contract();refresh_bag()
+func bag_inscribe(index:int,id:String)->void:
+	sim.inscribe_item(index,id);refresh_bag()
 func choose_path(id:String)->void:
 	sim.choose_specialization(id);refresh_bag()
 func bag_salvage(index:int)->void:
@@ -396,6 +420,9 @@ func refresh_journal()->void:
 	for entry in sim.lore_data:
 		if sim.lore_seen.has(entry["id"]):lines.append(str(entry["title"])+" — "+str(entry["body"]))
 	lines.append("\nExpédition : %d s | morts %d | dégâts reçus %.0f | esquives %d | fioles %d"%[sim.seconds,sim.deaths,sim.run_damage,sim.run_dodges,sim.run_potions])
+	if sim.contract_id!="":
+		var c:Dictionary=sim.CONTRACTS[sim.contract_id]
+		lines.append("\nContrat : %s — %d/%d"%[c["name"],sim.contract_progress(),c["target"]])
 	lines.append("\nBESTIAIRE — créatures vaincues")
 	for key in sim.rules["enemies"]:
 		if sim.bestiary.has(key):lines.append("%s : %d"%[sim.rules["enemies"][key]["name"],sim.bestiary[key]])

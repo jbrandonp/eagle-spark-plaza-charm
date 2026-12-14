@@ -4,6 +4,10 @@ const Dungeon = preload("res://scripts/sim/dungeon.gd")
 const Combat = preload("res://scripts/sim/combat.gd")
 const Design = preload("res://scripts/sim/design.gd")
 const Catalog = preload("res://scripts/sim/catalog.gd")
+const Relics=preload("res://scripts/sim/relics.gd")
+const CONTRACTS:Dictionary={"cartographer":{"name":"Cartographe","description":"Révéler 80 cases de la carte","target":80,"reward":8},"hunter":{"name":"Chasseur","description":"Vaincre 8 créatures non invoquées","target":8,"reward":8},"pilgrim":{"name":"Pèlerin","description":"Utiliser un sanctuaire et vaincre le gardien","target":1,"reward":10}}
+var contract_id:String=""
+var contract_claimed:bool=false
 var catalog:Dictionary=Catalog.read_catalog()
 var crafting:Dictionary=JSON.parse_string(FileAccess.get_file_as_string("res://data/crafting.json"))
 var essence:int=0
@@ -149,6 +153,7 @@ static func tile_of(p:Vector2)->Vector2i:
 
 func load_floor(index:int)->void:
 	floor_index=index
+	contract_id="";contract_claimed=false
 	mutator=Design.floor_mutator(seed_value,index)
 	plan=Dungeon.generate(seed_value+challenge_tier*7919,index,floors,mutator if layout_version>=2 else "narrow")
 	discovered.clear();last_revealed=Vector2i(-999,-999);floor_kills=0;chest_opened=false;chest_pos=Vector2.ZERO
@@ -915,6 +920,41 @@ func forge_item(index:int,operation:String,affix_index:int=0)->bool:
 	message="La forge a changé le legs."
 	return true
 
+func inscribe_item(index:int,id:String)->bool:
+	if not at_forge() or level<Relics.MIN_LEVEL or index<0 or index>=inventory.size() or essence<Relics.ESSENCE or gold+protected_gold<Relics.GOLD:return false
+	var item:Dictionary=inventory[index]
+	if not Catalog.valid_item(catalog,item):return false
+	var result:=Relics.inscribe(item,Catalog.by_id(catalog["bases"],item["baseId"]),id)
+	if result.is_empty() or not Catalog.valid_item(catalog,result) or not spend_gold(Relics.GOLD):return false
+	essence-=Relics.ESSENCE
+	inventory[index]=result
+	message="Sceau inscrit : "+str(Relics.SETS[id]["name"])
+	return true
+
+func choose_contract(id:String)->bool:
+	if not at_forge() or contract_id!="" or contract_claimed or floor_kills>0 or not CONTRACTS.has(id):return false
+	contract_id=id
+	message="Contrat : "+str(CONTRACTS[id]["description"])
+	return true
+
+func contract_progress()->int:
+	match contract_id:
+		"cartographer":return discovered.size()
+		"hunter":
+			var count:int=0
+			for key in rewarded:
+				if str(key).begins_with(str(floor_index)+":"):count+=1
+			return count
+		"pilgrim":return 1 if shrine_used and objective_dead else 0
+	return 0
+
+func claim_contract()->bool:
+	if outcome!="play" or not objective_dead or contract_claimed or not CONTRACTS.has(contract_id) or contract_progress()<int(CONTRACTS[contract_id]["target"]):return false
+	contract_claimed=true
+	essence+=int(CONTRACTS[contract_id]["reward"])
+	message="Contrat accompli : essence reçue."
+	return true
+
 func refresh_gear()->void:
 	var c:Dictionary=classes[class_id].duplicate(true)
 	for key in allocated:c["attrs"][key]+=int(allocated[key])
@@ -1057,7 +1097,10 @@ func interact()->void:
 		var old_vow:bool=vow
 		var opened:bool=chest_opened
 		var pending:Array[Dictionary]=drops.duplicate(true)
+		var old_contract:String=contract_id
+		var old_claimed:bool=contract_claimed
 		load_floor(floor_index)
+		contract_id=old_contract;contract_claimed=old_claimed
 		drops.assign(pending)
 		shrine_used=used;chest_opened=opened;vow=old_vow
 		return
@@ -1074,6 +1117,7 @@ func interact()->void:
 		if not lore_seen.has(lore["id"]) and pos.distance_to(lore["pos"])<1.6:
 			lore_seen.append(lore["id"]);message="%s — %s"%[lore["title"],lore["body"]];return
 	if not objective_dead or pos.distance_to(center(plan["boss"]))>2:return
+	claim_contract()
 	if floor_index<floors.size():
 		protected_gold+=gold;gold=0
 		layout_version=2
@@ -1129,7 +1173,7 @@ func snapshot()->Dictionary:
 		var row:Dictionary=d.duplicate(true)
 		row["pos"]=pack_point(d["pos"])
 		stored_drops.append(row)
-	return {"bestiary":bestiary.duplicate(),"achievements":achievements.duplicate(),"stash":stash.duplicate(true),"highest_challenge":highest_challenge,"campaign_extended":campaign_extended,"challenge_tier":challenge_tier,"essence":essence,"specialization":specialization,"completed_chapters":completed_chapters.duplicate(),"layout_version":layout_version,"rewarded":rewarded.duplicate(),"discovered":discovered.duplicate(),"floor_kills":floor_kills,"chest_opened":chest_opened,"attribute_points":attribute_points,"run_damage":run_damage,"run_potions":run_potions,"run_dodges":run_dodges,"equipment":equipment.duplicate(true),"ranks":ranks.duplicate(),"selected_skills":selected_skills.duplicate(),"allocated":allocated.duplicate(),"shrine_used":shrine_used,"shrine_bonus":shrine_bonus,"shrine_slow":shrine_slow,"protected_gold":protected_gold,"bell_hits":bell_hits,"version":1,"class":class_id,"seed":str(seed_value),"rng":str(rng.state),"floor":floor_index,"pos":pack_point(pos),"hp":hp,"max_hp":max_hp,"mana":mana,"max_mana":max_mana,"stamina":stamina,"armor":armor,"ar":attack_rating,"gold":gold,"level":level,"xp":xp,"skill_points":skill_points,"primary_rank":primary_rank,"secondary_rank":secondary_rank,"potions":potions.duplicate(),"inventory":inventory.duplicate(true),"weapon_power":weapon_power,"weapon_name":weapon_name,"enemies":stored_enemies,"drops":stored_drops,"next_id":next_id,"objective_dead":objective_dead,"boss_engaged":boss_engaged,"vow":vow,"deaths":deaths,"kills":kills,"seconds":seconds,"lore_seen":lore_seen.duplicate(),"outcome":outcome}
+	return {"contract_id":contract_id,"contract_claimed":contract_claimed,"bestiary":bestiary.duplicate(),"achievements":achievements.duplicate(),"stash":stash.duplicate(true),"highest_challenge":highest_challenge,"campaign_extended":campaign_extended,"challenge_tier":challenge_tier,"essence":essence,"specialization":specialization,"completed_chapters":completed_chapters.duplicate(),"layout_version":layout_version,"rewarded":rewarded.duplicate(),"discovered":discovered.duplicate(),"floor_kills":floor_kills,"chest_opened":chest_opened,"attribute_points":attribute_points,"run_damage":run_damage,"run_potions":run_potions,"run_dodges":run_dodges,"equipment":equipment.duplicate(true),"ranks":ranks.duplicate(),"selected_skills":selected_skills.duplicate(),"allocated":allocated.duplicate(),"shrine_used":shrine_used,"shrine_bonus":shrine_bonus,"shrine_slow":shrine_slow,"protected_gold":protected_gold,"bell_hits":bell_hits,"version":1,"class":class_id,"seed":str(seed_value),"rng":str(rng.state),"floor":floor_index,"pos":pack_point(pos),"hp":hp,"max_hp":max_hp,"mana":mana,"max_mana":max_mana,"stamina":stamina,"armor":armor,"ar":attack_rating,"gold":gold,"level":level,"xp":xp,"skill_points":skill_points,"primary_rank":primary_rank,"secondary_rank":secondary_rank,"potions":potions.duplicate(),"inventory":inventory.duplicate(true),"weapon_power":weapon_power,"weapon_name":weapon_name,"enemies":stored_enemies,"drops":stored_drops,"next_id":next_id,"objective_dead":objective_dead,"boss_engaged":boss_engaged,"vow":vow,"deaths":deaths,"kills":kills,"seconds":seconds,"lore_seen":lore_seen.duplicate(),"outcome":outcome}
 
 func restore(saved:Dictionary)->bool:
 	for key in ["version","floor","challenge_tier","highest_challenge","layout_version","attribute_points","protected_gold","floor_kills","run_potions","run_dodges","essence","bell_hits"]:
@@ -1140,7 +1184,9 @@ func restore(saved:Dictionary)->bool:
 		if not (value is int or value is float) or not is_finite(float(value)) or float(value)<0:return false
 	for key in ["campaign_extended","objective_dead","boss_engaged","vow","chest_opened","shrine_used"]:
 		if not saved.get(key,false) is bool:return false
-	if not saved.get("specialization","") is String:return false
+	if not saved.get("specialization","") is String or not saved.get("contract_id","") is String or not saved.get("contract_claimed",false) is bool:return false
+	if saved.get("contract_id","")!="" and not CONTRACTS.has(saved["contract_id"]):return false
+	if saved.get("contract_claimed",false) and saved.get("contract_id","")=="":return false
 	if int(saved.get("version",0))!=1 or saved.get("class","")!=class_id or str(saved.get("seed",""))!=str(seed_value):return false
 	var index:int=int(saved.get("floor",0))
 	if bool(saved.get("campaign_extended",false)):load_extension()
@@ -1224,6 +1270,7 @@ func restore(saved:Dictionary)->bool:
 	layout_version=int(saved.get("layout_version",1 if not saved.has("rewarded") else 2))
 	if layout_version not in [1,2]:return false
 	load_floor(index)
+	contract_id=saved.get("contract_id","");contract_claimed=saved.get("contract_claimed",false)
 	pos=unpack_point(saved["pos"])
 	if not valid_position(pos):pos=center(plan["start"])
 	max_hp=float(saved["max_hp"]);hp=clampf(float(saved["hp"]),0.0,max_hp)

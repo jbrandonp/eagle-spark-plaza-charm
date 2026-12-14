@@ -26,7 +26,9 @@ func configure(code:String,allow_import:bool)->void:
 	copy.pressed.connect(func():DisplayServer.clipboard_set(editor.text);editor.grab_focus();editor.select_all();feedback.text="Code sélectionné. Copie manuelle si le navigateur bloque le presse-papiers.")
 	if allow_import:
 		var paste:=Button.new();paste.text="Coller";row.add_child(paste)
-		paste.pressed.connect(func():var value:=DisplayServer.clipboard_get();if not value.is_empty():editor.text=value)
+		paste.pressed.connect(func():
+			var value:=DisplayServer.clipboard_get()
+			if not value.is_empty():editor.text=value)
 		var apply:=Button.new();apply.text="Importer dans cet emplacement";content.add_child(apply)
 		apply.pressed.connect(import_code)
 	feedback=Label.new();feedback.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;content.add_child(feedback)

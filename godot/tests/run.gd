@@ -264,6 +264,25 @@ func _initialize() -> void:
 		var corrupt:Dictionary=valid_snapshot.duplicate(true);corrupt[key]={"bad":true}
 		check(saver.validated_sim(corrupt)==null,"malformed native field rejected: "+key)
 	check(saver.decode("x".repeat(4*1024*1024+1)).is_empty(),"oversized save rejected")
+	var relic_run:=Expedition.new(campaign,balance,design,classes,floors,"ashen",22)
+	relic_run.level=7;relic_run.gold=500;relic_run.essence=100
+	for base_id in ["helm_iron","chest_iron","gloves_hide"]:
+		var item:=Expedition.Catalog.make_item(catalog,item_rng,2,7)
+		item["baseId"]=base_id;item["name"]=base_id
+		relic_run.inventory.append(item)
+		check(relic_run.inscribe_item(relic_run.inventory.size()-1,"ward"),"forge sigil "+base_id)
+		check(relic_run.equip_item(relic_run.inventory.size()-1),"equip sigil "+base_id)
+	check(relic_run.gear["sets"].get("ward",0)==3,"three active pieces")
+	check(relic_run.gold==290 and relic_run.essence==64,"sigil recipe cost")
+	var forged_copy:=Expedition.new(campaign,balance,design,classes,floors,"ashen",22)
+	check(forged_copy.restore(JSON.parse_string(JSON.stringify(relic_run.snapshot()))) and forged_copy.gear["sets"].get("ward",0)==3,"sigil save roundtrip")
+	var contract_run:=Expedition.new(campaign,balance,design,classes,floors,"ashen",22)
+	check(contract_run.choose_contract("cartographer") and not contract_run.choose_contract("hunter"),"one contract per floor")
+	for i in range(80):contract_run.discovered[str(i)]=true
+	contract_run.objective_dead=true
+	check(contract_run.claim_contract() and not contract_run.claim_contract() and contract_run.essence==8,"contract reward once")
+	var contract_copy:=Expedition.new(campaign,balance,design,classes,floors,"ashen",22)
+	check(contract_copy.restore(JSON.parse_string(JSON.stringify(contract_run.snapshot()))) and contract_copy.contract_claimed and not contract_copy.claim_contract(),"contract claim persisted")
 	saver.free()
 	print("Godot foundation checks; failures: ", failures)
 	quit(1 if failures else 0)

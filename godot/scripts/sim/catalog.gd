@@ -1,6 +1,7 @@
 extends RefCounted
 ## Native item and skill catalog; derived from the web V3 definitions.
 const SLOTS = ["weapon","offhand","helm","chest","gloves","boots","amulet","ring1","ring2"]
+const Relics=preload("res://scripts/sim/relics.gd")
 
 static func read_catalog()->Dictionary:
 	return JSON.parse_string(FileAccess.get_file_as_string("res://data/catalog.json"))
@@ -52,6 +53,7 @@ static func valid_item(c:Dictionary,it:Variant)->bool:
 		var v:Variant=roll.get("value")
 		if not (v is int or v is float) or not is_finite(float(v)) or float(v)!=int(v) or float(v)<float(a["tiers"][0][0]) or float(v)>float(a["tiers"].back()[1]):return false
 		families.append(a["family"])
+	if it.has("sigil") and not Relics.valid_inscription(it,by_id(c["bases"],it["baseId"])):return false
 	var unique_id:String=str(it.get("uniqueId",""))
 	if rarity==4 and unique_id=="":return false
 	if unique_id!="":
@@ -98,6 +100,7 @@ static func derive(c:Dictionary,cls:Dictionary,equipment:Dictionary)->Dictionary
 					out[key][a["damage"]]=float(out[key].get(a["damage"],0))+v*(0.01 if key=="res" else 1.0)
 				"ias","move","crit":out[a["stat"]]+=v/100.0
 				"armor","hp","mana","mf","thorns":out[a["stat"]]+=v
+	Relics.apply_sets(c,equipment,out)
 	out["attrs"]=attrs
 	return out
 
