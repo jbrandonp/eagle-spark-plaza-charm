@@ -128,7 +128,7 @@ func _ready()->void:
 	var actions:=HBoxContainer.new()
 	actions.position=Vector2(24,200)
 	ui.add_child(actions)
-	for action in [["Équiper le meilleur","equip"],["+ Sort 1","primary"],["+ Sort 2","secondary"],["Serment du fer","vow"],["Sauver","save"],["Charger","load"],["Musique","music"],["SFX","sfx"],["Talents","talents"],["Sac","bag"],["Carte","map"],["Journal","journal"]]:
+	for action in [["Équiper le meilleur","equip"],["+ Sort 1","primary"],["+ Sort 2","secondary"],["Serment du fer","vow"],["Sauver","save"],["Charger","load"],["Musique","music"],["SFX","sfx"],["Talents","talents"],["Sac","bag"],["Carte","map"],["Journal","journal"],["Suite / Épreuve","continue"]]:
 		var button:=Button.new()
 		button.text=action[0]
 		button.pressed.connect(menu_action.bind(action[1]))
@@ -173,6 +173,8 @@ func _ready()->void:
 
 func menu_action(action:String)->void:
 	match action:
+		"continue":
+			if sim.continue_campaign() or sim.start_challenge():rebuild_floor();audio.reset_state();save_run(false)
 		"equip":sim.equip_best()
 		"primary":sim.upgrade(true)
 		"secondary":sim.upgrade(false)
@@ -340,7 +342,7 @@ func rebuild_floor()->void:
 		multimesh.set_instance_transform(i,Transform3D(Basis.IDENTITY,p3(Expedition.center(coords[i]),-0.1)))
 	var visual:=MultiMeshInstance3D.new()
 	visual.multimesh=multimesh
-	var palette:Array[Color]=[Color("#55545a"),Color("#49404b"),Color("#584339"),Color("#3c414e")]
+	var palette:Array[Color]=[Color("#55545a"),Color("#49404b"),Color("#584339"),Color("#3c414e"),Color("#374b50"),Color("#365b60"),Color("#484052"),Color("#594857")]
 	visual.material_override=ArtDirector.stone(palette[visual_floor-1])
 	world_root.add_child(visual)
 	var walls:=MultiMesh.new()

@@ -36,6 +36,9 @@ var run_dodges:int=0
 var last_revealed:=Vector2i(-999,-999)
 var input_aim:=Vector2.ZERO
 var layout_version:int=2
+var expansion_data:Dictionary=JSON.parse_string(FileAccess.get_file_as_string("res://data/expansion.json"))
+var campaign_extended:bool=false
+var challenge_tier:int=0
 var bell_hits:int=0
 var shred:bool=false
 var skill_cds:Dictionary={}
@@ -112,11 +115,11 @@ var story:Dictionary={}
 var completed_chapters:Array[int]=[]
 
 func _init(campaign:Dictionary, combat:Dictionary, traits:Dictionary, class_data:Dictionary, floor_data:Array, selected:String, seed_number:int)->void:
-	rules=campaign
+	rules=campaign.duplicate(true)
 	balance=combat
 	design=traits
 	classes=class_data
-	floors=floor_data
+	floors=floor_data.duplicate(true)
 	class_id=selected if classes.has(selected) else "ashen"
 	seed_value=seed_number
 	rng.seed=seed_value
@@ -142,7 +145,7 @@ static func tile_of(p:Vector2)->Vector2i:
 func load_floor(index:int)->void:
 	floor_index=index
 	mutator=Design.floor_mutator(seed_value,index)
-	plan=Dungeon.generate(seed_value,index,floors,mutator if layout_version>=2 else "narrow")
+	plan=Dungeon.generate(seed_value+challenge_tier*7919,index,floors,mutator if layout_version>=2 else "narrow")
 	discovered.clear();last_revealed=Vector2i(-999,-999);floor_kills=0;chest_opened=false;chest_pos=Vector2.ZERO
 	attack_buffer=0;dodge_buffer=0;primary_buffer=0;secondary_buffer=0
 	for room in plan["rooms"]:
@@ -200,8 +203,8 @@ func spawn_enemy(kind:String,rank:String,at:Vector2,summoned:bool)->void:
 	var e:Dictionary=rules["enemies"][kind]
 	var mult:Dictionary=rules["rank"][rank]
 	var depth:float=maxf(0,floor_index-float(e["home"]))
-	var maximum:float=float(e["hp"])*float(mult["hp"])*(1+0.18*depth)*(1.15 if mutator=="tithe" else 1.0)
-	enemies.append({"id":next_id,"kind":kind,"rank":rank,"pos":at,"home":at,"hp":maximum,"max_hp":maximum,"damage":float(e["damage"])*float(mult["damage"])*(1+0.10*depth),"cd":0.5,"recover":0.0,"facing":Vector2(0,1),"route":[],"path_cd":0.0,"bleed":0.0,"bleed_time":0.0,"summoned":summoned})
+	var maximum:float=float(e["hp"])*float(mult["hp"])*(1+0.18*depth)*(1.15 if mutator=="tithe" else 1.0)*(1.0+challenge_tier*float(expansion_data["endgame"]["hpPerTier"]))
+	enemies.append({"id":next_id,"kind":kind,"rank":rank,"pos":at,"home":at,"hp":maximum,"max_hp":maximum,"damage":float(e["damage"])*float(mult["damage"])*(1+0.10*depth)*(1.0+challenge_tier*float(expansion_data["endgame"]["damagePerTier"])),"cd":0.5,"recover":0.0,"facing":Vector2(0,1),"route":[],"path_cd":0.0,"bleed":0.0,"bleed_time":0.0,"summoned":summoned})
 	if rank=="elite":
 		var affix:String=["swift","brutal","molten","warded"][posmod(seed_value+floor_index+next_id,4)]
 		enemies.back()["affix"]=affix
@@ -332,7 +335,7 @@ func finish_objective(e:Dictionary)->void:
 			message="La cloche se tait. Le legs attend."
 
 func roll_rarity(rank:String)->int:
-	var weights:=Design.rarity_weights(rank,float(gear.get("mf",0))+(25 if vow else 0)+(20 if mutator=="blood_moon" else 0),design)
+	var weights:=Design.rarity_weights(rank,float(gear.get("mf",0))+(25 if vow else 0)+(20 if mutator=="blood_moon" else 0)+challenge_tier*float(expansion_data["endgame"]["magicFindPerTier"]),design)
 	var value:=rng.randf()
 	for i in range(weights.size()):
 		value-=weights[i]
@@ -566,11 +569,11 @@ func ai(e:Dictionary,dt:float)->void:
 	if enemy_effect(e,"fear")>0:
 		e["pos"]=slide(ep,-ep.direction_to(pos)*float(def["speed"])*dt,0.2);return
 	e["facing"]=ep.direction_to(pos)
-	if e["kind"]=="ash_cultist" and dist<2.8 and float(e["cd"])>0:
+	if e["kind"] in ["ash_cultist","brine_oracle"] and dist<2.8 and float(e["cd"])>0:
 		e["pos"]=slide(ep,-ep.direction_to(pos)*float(def["speed"])*dt,0.2);return
 	if dist<=float(def["range"]) and clear_line(ep,pos):
 		if float(e["cd"])<=0 and warnings.size()<8:
-			var shape:String="projectile" if e["kind"]=="ash_cultist" else "line" if e["kind"]=="grave_brute" else "circle"
+			var shape:String="projectile" if e["kind"] in ["ash_cultist","brine_oracle"] else "line" if e["kind"]=="grave_brute" else "circle"
 			var delay:float=maxf(0.24,float(def["windup"])*(0.8 if e.get("affix","")=="swift" else 1.15 if e.get("affix","")=="brutal" else 1.0))
 			announce(e,ep,shape,ep.direction_to(pos),float(def["radius"]),delay)
 			e["cd"]=delay+float(def["recovery"])
@@ -582,7 +585,7 @@ func ai(e:Dictionary,dt:float)->void:
 			if ep.distance_to(home)>0.2 and clear_line(ep,home):e["pos"]=slide(ep,ep.direction_to(home)*float(def["speed"])*dt,0.2)
 			return
 	var direction:=ep.direction_to(pos)
-	if e["kind"]=="crypt_bat" and dist>2.0 and clear_line(ep,pos):direction=direction.rotated(0.45 if int(e["id"])%2==0 else -0.45)
+	if e["kind"] in ["crypt_bat","name_eater"] and dist>2.0 and clear_line(ep,pos):direction=direction.rotated(0.45 if int(e["id"])%2==0 else -0.45)
 	if not clear_line(ep,pos):
 		e["path_cd"]=float(e["path_cd"])-dt
 		if float(e["path_cd"])<=0:
@@ -606,7 +609,12 @@ func boss_patterns(e:Dictionary,dt:float)->void:
 	bell_timer-=dt
 	if bell_timer<=0:
 		bell_timer=2.0 if ratio<0.7 else 2.4
-		announce(e,pos,"circle",Vector2.ZERO,1.6,0.55)
+		if e["kind"]=="tide_warden":
+			announce(e,e["pos"],"line",Vector2(e["pos"]).direction_to(pos),1.4,0.7)
+		elif e["kind"]=="hollow_regent" and ratio<0.7:
+			announce(e,pos,"circle",Vector2.ZERO,2.0,0.65)
+			announce(e,e["pos"],"line",Vector2(e["pos"]).direction_to(pos),1.4,0.8)
+		else:announce(e,pos,"circle",Vector2.ZERO,1.6,0.55)
 	if ratio<0.7:
 		spike_timer-=dt
 		if spike_timer<=0:
@@ -710,7 +718,7 @@ func tick(dt:float,wish:Vector2,aim:Vector2,basic:bool,primary:bool,secondary:bo
 		var shot:Dictionary=projectiles[i]
 		var travel:float=minf(float(shot["left"]),float(shot["speed"])*dt)
 		var count:int=maxi(1,ceili(travel/0.18))
-		var remove:bool=not bool(shot["friendly"]) and floor_index==4 and objective_dead
+		var remove:bool=not bool(shot["friendly"]) and is_boss_floor() and objective_dead
 		for step in range(count):
 			if remove:break
 			var at:Vector2=Vector2(shot["pos"])+Vector2(shot["direction"])*(travel/float(count))
@@ -957,6 +965,34 @@ func potion(index:int)->void:
 	if index==0:hp=minf(max_hp,hp+45)
 	else:mana=minf(max_mana,mana+30)
 
+func is_boss_floor()->bool:
+	return bool(floors[floor_index-1].get("boss",floor_index==4))
+
+func load_extension()->void:
+	if campaign_extended:return
+	campaign_extended=true
+	floors.append_array(expansion_data["floors"].duplicate(true))
+	rules["enemies"].merge(expansion_data["enemies"],true)
+	if not story.is_empty():
+		story["chapters"].append_array(expansion_data["chapters"].duplicate(true))
+		story["epilogue"]=expansion_data["epilogue"]
+	lore_data.append_array(expansion_data["lore"].duplicate(true))
+
+func continue_campaign()->bool:
+	if outcome!="win" or floor_index!=4 or campaign_extended:return false
+	load_extension()
+	protected_gold+=gold;gold=0
+	load_floor(5)
+	return true
+
+func start_challenge()->bool:
+	if outcome!="win" or not campaign_extended or floor_index!=8 or challenge_tier>=int(expansion_data["endgame"]["maximumTier"]):return false
+	challenge_tier+=1
+	rewarded.clear()
+	protected_gold+=gold;gold=0
+	load_floor(int(expansion_data["endgame"]["start"]))
+	return true
+
 func interact()->void:
 	if outcome=="dead":
 		gold=floori(gold*0.9)
@@ -980,7 +1016,7 @@ func interact()->void:
 		if not lore_seen.has(lore["id"]) and pos.distance_to(lore["pos"])<1.6:
 			lore_seen.append(lore["id"]);message="%s — %s"%[lore["title"],lore["body"]];return
 	if not objective_dead or pos.distance_to(center(plan["boss"]))>2:return
-	if floor_index<4:
+	if floor_index<floors.size():
 		protected_gold+=gold;gold=0
 		layout_version=2
 		vow=false
@@ -992,6 +1028,8 @@ func interact()->void:
 			return
 		outcome="win"
 		message=story.get("epilogue","Veyre a encore un ciel. Échap : retour.")
+		if not campaign_extended:message+=" | Suite : Acte II"
+		else:message+=" | Épreuve : palier "+str(challenge_tier+1)
 
 func place_lore()->void:
 	lore_nodes.clear()
@@ -1025,12 +1063,15 @@ func snapshot()->Dictionary:
 		var row:Dictionary=d.duplicate(true)
 		row["pos"]=pack_point(d["pos"])
 		stored_drops.append(row)
-	return {"essence":essence,"specialization":specialization,"completed_chapters":completed_chapters.duplicate(),"layout_version":layout_version,"rewarded":rewarded.duplicate(),"discovered":discovered.duplicate(),"floor_kills":floor_kills,"chest_opened":chest_opened,"attribute_points":attribute_points,"run_damage":run_damage,"run_potions":run_potions,"run_dodges":run_dodges,"equipment":equipment.duplicate(true),"ranks":ranks.duplicate(),"selected_skills":selected_skills.duplicate(),"allocated":allocated.duplicate(),"shrine_used":shrine_used,"shrine_bonus":shrine_bonus,"shrine_slow":shrine_slow,"protected_gold":protected_gold,"bell_hits":bell_hits,"version":1,"class":class_id,"seed":str(seed_value),"rng":str(rng.state),"floor":floor_index,"pos":pack_point(pos),"hp":hp,"max_hp":max_hp,"mana":mana,"max_mana":max_mana,"stamina":stamina,"armor":armor,"ar":attack_rating,"gold":gold,"level":level,"xp":xp,"skill_points":skill_points,"primary_rank":primary_rank,"secondary_rank":secondary_rank,"potions":potions.duplicate(),"inventory":inventory.duplicate(true),"weapon_power":weapon_power,"weapon_name":weapon_name,"enemies":stored_enemies,"drops":stored_drops,"next_id":next_id,"objective_dead":objective_dead,"boss_engaged":boss_engaged,"vow":vow,"deaths":deaths,"kills":kills,"seconds":seconds,"lore_seen":lore_seen.duplicate(),"outcome":outcome}
+	return {"campaign_extended":campaign_extended,"challenge_tier":challenge_tier,"essence":essence,"specialization":specialization,"completed_chapters":completed_chapters.duplicate(),"layout_version":layout_version,"rewarded":rewarded.duplicate(),"discovered":discovered.duplicate(),"floor_kills":floor_kills,"chest_opened":chest_opened,"attribute_points":attribute_points,"run_damage":run_damage,"run_potions":run_potions,"run_dodges":run_dodges,"equipment":equipment.duplicate(true),"ranks":ranks.duplicate(),"selected_skills":selected_skills.duplicate(),"allocated":allocated.duplicate(),"shrine_used":shrine_used,"shrine_bonus":shrine_bonus,"shrine_slow":shrine_slow,"protected_gold":protected_gold,"bell_hits":bell_hits,"version":1,"class":class_id,"seed":str(seed_value),"rng":str(rng.state),"floor":floor_index,"pos":pack_point(pos),"hp":hp,"max_hp":max_hp,"mana":mana,"max_mana":max_mana,"stamina":stamina,"armor":armor,"ar":attack_rating,"gold":gold,"level":level,"xp":xp,"skill_points":skill_points,"primary_rank":primary_rank,"secondary_rank":secondary_rank,"potions":potions.duplicate(),"inventory":inventory.duplicate(true),"weapon_power":weapon_power,"weapon_name":weapon_name,"enemies":stored_enemies,"drops":stored_drops,"next_id":next_id,"objective_dead":objective_dead,"boss_engaged":boss_engaged,"vow":vow,"deaths":deaths,"kills":kills,"seconds":seconds,"lore_seen":lore_seen.duplicate(),"outcome":outcome}
 
 func restore(saved:Dictionary)->bool:
 	if int(saved.get("version",0))!=1 or saved.get("class","")!=class_id or str(saved.get("seed",""))!=str(seed_value):return false
 	var index:int=int(saved.get("floor",0))
-	if index<1 or index>4 or not point_valid(saved.get("pos")):return false
+	if bool(saved.get("campaign_extended",false)):load_extension()
+	challenge_tier=int(saved.get("challenge_tier",0))
+	if challenge_tier<0 or challenge_tier>int(expansion_data["endgame"]["maximumTier"]) or (challenge_tier>0 and (not campaign_extended or index<7)):return false
+	if index<1 or index>floors.size() or not point_valid(saved.get("pos")):return false
 	var numbers:Array[String]=["hp","max_hp","mana","max_mana","stamina","armor","ar","gold","level","xp","skill_points","primary_rank","secondary_rank","weapon_power","next_id","deaths","kills","seconds"]
 	for key in numbers:
 		var value:Variant=saved.get(key)
@@ -1038,7 +1079,7 @@ func restore(saved:Dictionary)->bool:
 	if int(saved["level"])<1 or int(saved["level"])>30 or float(saved["max_hp"])<=0 or float(saved["weapon_power"])<1:return false
 	if not saved.get("inventory") is Array or saved["inventory"].size()>40 or not saved.get("potions") is Array or saved["potions"].size()!=2:return false
 	if not saved.get("enemies") is Array or saved["enemies"].size()>40 or not saved.get("drops") is Array or saved["drops"].size()>1000:return false
-	if not saved.get("lore_seen") is Array or saved["lore_seen"].size()>12 or not saved.get("weapon_name") is String:return false
+	if not saved.get("lore_seen") is Array or saved["lore_seen"].size()>16 or not saved.get("weapon_name") is String:return false
 	for e in saved["enemies"]:
 		if not e is Dictionary or not rules["enemies"].has(e.get("kind")) or not rules["rank"].has(e.get("rank")):return false
 		for key in ["pos","home","facing"]:
@@ -1121,7 +1162,7 @@ func restore(saved:Dictionary)->bool:
 		completed_chapters.clear()
 		if saved.get("completed_chapters") is Array:
 			for ch in saved["completed_chapters"]:
-				if int(ch) in [1,2,3,4] and not completed_chapters.has(int(ch)):completed_chapters.append(int(ch))
+				if int(ch)>=1 and int(ch)<=floors.size() and not completed_chapters.has(int(ch)):completed_chapters.append(int(ch))
 		chest_opened=bool(saved.get("chest_opened",false))
 		run_damage=maxf(0,float(saved.get("run_damage",0)))
 		run_potions=maxi(0,int(saved.get("run_potions",0)))

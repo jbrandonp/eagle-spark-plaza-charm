@@ -62,14 +62,14 @@ static func generate(run_seed: int, floor_index: int, floors: Array, mutator:Str
 	var spawns: Array[Dictionary] = []
 	for i in range(count):
 		var c: Vector2i = occupied[i]*16+Vector2i(8,8)
-		var radius := 5 if i==boss_id and floor_index==4 else rng.randi_range(2,4)
+		var radius := 5 if i==boss_id and bool(def.get("boss",floor_index==4)) else rng.randi_range(2,4)
 		var kind := "start" if i==0 else "boss" if i==boss_id else "treasure" if i==spine else "shrine" if i==spine+1 else "elite" if i==spine-2 else "combat"
 		for y in range(c.y-radius,c.y+radius+1):
 			for x in range(c.x-radius,c.x+radius+1):
 				tiles[index(Vector2i(x,y))]=1
 		rooms.append({"center":c,"radius":radius,"kind":kind})
 		if kind=="boss":
-			spawns.append({"tile":c,"enemy":def["guardian"],"rank":"boss" if floor_index==4 else "guardian"})
+			spawns.append({"tile":c,"enemy":def["guardian"],"rank":"boss" if bool(def.get("boss",floor_index==4)) else "guardian"})
 		elif kind=="combat" or kind=="elite":
 			var population := (3 if kind=="elite" else rng.randi_range(3,5))+(1 if mutator=="blood_moon" else 0)
 			for k in range(population):

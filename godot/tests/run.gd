@@ -167,5 +167,19 @@ func _initialize() -> void:
 	check(forge.use_shrine() and is_equal_approx(forge.hp,maxf(1.0,old_hp*0.8)),"blood current hp parity")
 	var restored_forge:=Expedition.new(campaign,balance,design,classes,floors,"ashen",22)
 	check(restored_forge.restore(JSON.parse_string(JSON.stringify(forge.snapshot()))) and restored_forge.specialization=="bourreau" and restored_forge.essence==forge.essence,"forge persisted")
+	var extended:=Expedition.new(campaign,balance,design,classes,floors,"ashen",22)
+	extended.floor_index=4;extended.outcome="win"
+	check(extended.continue_campaign() and extended.floor_index==5 and extended.floors.size()==8,"Act II unlocked")
+	for i in range(5,9):
+		extended.load_floor(i)
+		check(not Dungeon.astar(extended.tiles,extended.plan["start"],extended.plan["boss"]).is_empty(),"expansion floor reachable")
+		var boss_count:int=0
+		for e in extended.enemies:
+			if e["rank"]=="boss":boss_count+=1
+		check(boss_count==(1 if i in [6,8] else 0),"expansion boss placement")
+	extended.outcome="win"
+	check(extended.start_challenge() and extended.challenge_tier==1 and extended.floor_index==7,"challenge unlocked")
+	var restored_extension:=Expedition.new(campaign,balance,design,classes,floors,"ashen",22)
+	check(restored_extension.restore(JSON.parse_string(JSON.stringify(extended.snapshot()))) and restored_extension.challenge_tier==1 and restored_extension.campaign_extended,"expansion save")
 	print("Godot foundation checks; failures: ", failures)
 	quit(1 if failures else 0)

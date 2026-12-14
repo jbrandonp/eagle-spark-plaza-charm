@@ -122,7 +122,7 @@ func play_at(name:String,at:Vector2)->void:
 
 func observe(sim:RefCounted)->void:
 	var current:Dictionary={"floor":sim.floor_index,"hp":sim.hp,"kills":sim.kills,"gold":sim.gold+sim.protected_gold,"drops":sim.inventory.size(),"warnings":sim.warnings.size(),"dodge":sim.dodge_timer,"deaths":sim.deaths,"boss":sim.boss_engaged,"pos":sim.pos,"primary":sim.primary_cd,"secondary":sim.secondary_cd}
-	var name:String=["veyre","crypts","ashworks","belfry"][sim.floor_index-1]
+	var name:String=["veyre","crypts","ashworks","belfry","crypts","belfry","ashworks","belfry"][sim.floor_index-1]
 	if sim.boss_engaged and not sim.objective_dead:
 		name="sacristan"
 	change_track(name)

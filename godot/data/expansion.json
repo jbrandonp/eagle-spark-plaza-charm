@@ -1,0 +1,205 @@
+{
+  "version": 1,
+  "floors": [
+    {
+      "id": "flooded_choir",
+      "name": "Chœur noyé",
+      "rooms": [
+        7,
+        8
+      ],
+      "foes": [
+        "drowned",
+        "crypt_bat"
+      ],
+      "guardian": "drowned",
+      "act": 2
+    },
+    {
+      "id": "cistern",
+      "name": "Citerne des serments",
+      "rooms": [
+        8,
+        9
+      ],
+      "foes": [
+        "drowned",
+        "brine_oracle",
+        "grave_brute"
+      ],
+      "guardian": "tide_warden",
+      "boss": true,
+      "act": 2
+    },
+    {
+      "id": "nameless_archive",
+      "name": "Archives sans nom",
+      "rooms": [
+        8,
+        9
+      ],
+      "foes": [
+        "name_eater",
+        "brine_oracle"
+      ],
+      "guardian": "name_eater",
+      "act": 3
+    },
+    {
+      "id": "ossuary_crown",
+      "name": "Couronne des oubliés",
+      "rooms": [
+        8,
+        9
+      ],
+      "foes": [
+        "name_eater",
+        "grave_brute",
+        "ash_cultist"
+      ],
+      "guardian": "hollow_regent",
+      "boss": true,
+      "act": 3
+    }
+  ],
+  "enemies": {
+    "drowned": {
+      "name": "Noyé du chœur",
+      "hp": 42,
+      "damage": 6,
+      "armor": 7,
+      "defense": 10,
+      "speed": 3,
+      "range": 1.55,
+      "radius": 1.4,
+      "windup": 0.42,
+      "recovery": 0.75,
+      "type": "cold",
+      "home": 5
+    },
+    "brine_oracle": {
+      "name": "Oracle de saumure",
+      "hp": 32,
+      "damage": 7,
+      "armor": 4,
+      "defense": 11,
+      "speed": 2.6,
+      "range": 7,
+      "radius": 0.5,
+      "windup": 0.55,
+      "recovery": 0.9,
+      "type": "cold",
+      "home": 6
+    },
+    "tide_warden": {
+      "name": "Gardien des eaux",
+      "hp": 520,
+      "damage": 14,
+      "armor": 19,
+      "defense": 18,
+      "speed": 2.8,
+      "range": 2.2,
+      "radius": 1.9,
+      "windup": 0.65,
+      "recovery": 1.5,
+      "type": "cold",
+      "home": 6
+    },
+    "name_eater": {
+      "name": "Dévore-nom",
+      "hp": 48,
+      "damage": 8,
+      "armor": 6,
+      "defense": 13,
+      "speed": 4.2,
+      "range": 1.5,
+      "radius": 1.35,
+      "windup": 0.38,
+      "recovery": 0.75,
+      "type": "shadow",
+      "home": 7
+    },
+    "hollow_regent": {
+      "name": "Régent creux",
+      "hp": 650,
+      "damage": 16,
+      "armor": 24,
+      "defense": 22,
+      "speed": 3,
+      "range": 2,
+      "radius": 1.7,
+      "windup": 0.6,
+      "recovery": 1.3,
+      "type": "shadow",
+      "home": 8
+    }
+  },
+  "chapters": [
+    {
+      "floor": 5,
+      "title": "Ce que l’eau retient",
+      "objective": "Vaincre le Noyé du chœur",
+      "intro": "Sous le bronze, une rivière porte les noms que Veyre a tus.",
+      "after": "Une main d’eau te désigne la citerne.",
+      "hint": "Les noyés ralentissent le rythme du combat ; les oracles menacent à distance."
+    },
+    {
+      "floor": 6,
+      "title": "Les serments sous l’eau",
+      "objective": "Vaincre le Gardien des eaux",
+      "intro": "Le gardien a fait de son propre serment une digue.",
+      "after": "L’eau retrouve son cours. Les registres effacés se découvrent.",
+      "hint": "Le gardien annonce des vagues linéaires. Traverse-les latéralement."
+    },
+    {
+      "floor": 7,
+      "title": "Les noms absents",
+      "objective": "Vaincre le Dévore-nom",
+      "intro": "Les archives contiennent des places vides dont la poussière refuse de tomber.",
+      "after": "Les marges conduisent à une couronne sans visage.",
+      "hint": "Les dévore-nom sont mobiles ; garde du souffle pour leur échapper."
+    },
+    {
+      "floor": 8,
+      "title": "La couronne vide",
+      "objective": "Vaincre le Régent creux",
+      "intro": "Un roi que nul n’a nommé exige que tous les autres se taisent.",
+      "after": "Le dernier registre est libre. Les vestiges peuvent désormais être éprouvés.",
+      "hint": "Le régent combine cercles, lignes et invocations."
+    }
+  ],
+  "lore": [
+    {
+      "id": "w1",
+      "floor": 5,
+      "title": "Chant sous l’eau",
+      "body": "La rivière ne répétait que les noms que personne ne prononçait."
+    },
+    {
+      "id": "w2",
+      "floor": 6,
+      "title": "Digue votive",
+      "body": "Il avait promis de retenir les morts. Les morts avaient compris autrement."
+    },
+    {
+      "id": "r1",
+      "floor": 7,
+      "title": "Marge effacée",
+      "body": "On n’efface pas un nom. On efface ceux qui pourraient le dire."
+    },
+    {
+      "id": "r2",
+      "floor": 8,
+      "title": "Couronne creuse",
+      "body": "Le roi n’avait ni visage ni tombe. Il ne possédait que les absences."
+    }
+  ],
+  "epilogue": "Veyre rend les registres aux familles. Les eaux se calment. Les derniers noms ne sont plus une monnaie.",
+  "endgame": {
+    "start": 7,
+    "maximumTier": 20,
+    "hpPerTier": 0.13,
+    "damagePerTier": 0.07,
+    "magicFindPerTier": 5
+  }
+}
