@@ -1,6 +1,6 @@
 import { readFileSync, writeFileSync } from "node:fs"
 import { resolve } from "node:path"
-const root=resolve(import.meta.dirname,"..")
+const root=resolve(process.env.ABYSS_CONTENT_ROOT||resolve(import.meta.dirname,".."))
 const read=p=>readFileSync(resolve(root,p),"utf8")
 const src=read("src/game/data.ts")
 const obj=s=>JSON.parse(s.replace(/([{,]\s*)([A-Za-z_]\w*)\s*:/g,'$1"$2":').replace(/,\s*([}\]])/g,"$1"))

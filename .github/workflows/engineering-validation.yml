@@ -21,6 +21,7 @@ jobs:
       - run: npm ci
         id: deps
       - run: node scripts/native-content.mjs --check
+      - run: node scripts/test-content-roundtrip.mjs
       - run: npm run test:game
         if: steps.deps.outcome == 'success'
       - run: npm test

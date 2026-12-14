@@ -12,6 +12,10 @@ var collection_key:String=""
 var current_rows:Variant
 var row_keys:Array=[]
 var active_index:int=-1
+var search:LineEdit
+var dirty:bool=false
+var undo_stack:Array[String]=[]
+var field_panel:VBoxContainer
 
 func _ready()->void:
 	var base:=VBoxContainer.new()
@@ -26,14 +30,19 @@ func _ready()->void:
 	select.item_selected.connect(load_source)
 	button(top,"Recharger",func():load_source(select.selected))
 	button(top,"Ajouter",add_row)
+	button(top,"Annuler dernière modification",undo_change)
 	button(top,"Supprimer",delete_row)
 	button(top,"Appliquer la ligne",apply_row)
 	button(top,"Valider / enregistrer",save_source)
+	search=LineEdit.new();search.placeholder_text="Rechercher par nom ou identifiant";base.add_child(search)
+	search.text_changed.connect(func(_value:String):refresh_rows())
 	var split:=HSplitContainer.new();split.size_flags_vertical=Control.SIZE_EXPAND_FILL;base.add_child(split)
 	rows=ItemList.new();rows.custom_minimum_size.x=290;split.add_child(rows);rows.item_selected.connect(pick_row)
 	var right:=VBoxContainer.new();right.size_flags_horizontal=Control.SIZE_EXPAND_FILL;split.add_child(right)
 	key_edit=LineEdit.new();key_edit.placeholder_text="Identifiant";right.add_child(key_edit)
-	edit=TextEdit.new();edit.size_flags_vertical=Control.SIZE_EXPAND_FILL;edit.custom_minimum_size.y=380;right.add_child(edit)
+	var form_scroll:=ScrollContainer.new();form_scroll.custom_minimum_size.y=225;right.add_child(form_scroll)
+	field_panel=VBoxContainer.new();field_panel.size_flags_horizontal=Control.SIZE_EXPAND_FILL;form_scroll.add_child(field_panel)
+	edit=TextEdit.new();edit.size_flags_vertical=Control.SIZE_EXPAND_FILL;edit.custom_minimum_size.y=250;right.add_child(edit)
 	result=Label.new();result.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;base.add_child(result)
 	load_source(0)
 
@@ -48,18 +57,20 @@ func load_source(index:int)->void:
 	if source_name=="catalog" and FileAccess.file_exists("res://tools/catalog.draft.json"):path="res://tools/catalog.draft.json"
 	root_data=JSON.parse_string(FileAccess.get_file_as_string(path))
 	current_rows=root_data if collection_key=="" else root_data[collection_key]
-	active_index=-1;edit.text="";key_edit.text=""
+	active_index=-1;edit.text="";key_edit.text="";dirty=false;undo_stack.clear();search.text=""
+	clear_fields()
 	refresh_rows()
 	result.text="Catalogue partagé : brouillon, puis appliquer via le script." if source_name=="catalog" else "Modifier la ligne, appliquer, puis enregistrer le fichier natif."
 
 func refresh_rows()->void:
-	rows.clear();row_keys.clear()
-	if current_rows is Dictionary:row_keys=current_rows.keys()
-	else:
-		for i in range(current_rows.size()):row_keys.append(i)
-	for key in row_keys:
+	rows.clear();row_keys.clear();active_index=-1
+	var keys:Array=current_rows.keys() if current_rows is Dictionary else Array(range(current_rows.size()))
+	for key in keys:
 		var row:Variant=current_rows[key]
-		rows.add_item(str(row.get("name",row.get("title",row.get("id",key)))) if row is Dictionary else str(key))
+		var title:String=str(row.get("name",row.get("title",row.get("id",key)))) if row is Dictionary else str(key)
+		var id:String=str(row.get("id",key)) if row is Dictionary else str(key)
+		if search.text!="" and not (title+" "+id).to_lower().contains(search.text.to_lower()):continue
+		row_keys.append(key);rows.add_item(title+" · "+id)
 
 func pick_row(index:int)->void:
 	active_index=index
@@ -67,15 +78,48 @@ func pick_row(index:int)->void:
 	var row:Variant=current_rows[key]
 	key_edit.text=str(key) if current_rows is Dictionary else str(row.get("id",""))
 	edit.text=JSON.stringify(row,"  ")
+	build_fields(row)
+
+func clear_fields()->void:
+	for child in field_panel.get_children():field_panel.remove_child(child);child.queue_free()
+
+func build_fields(row:Dictionary)->void:
+	clear_fields()
+	for key in row:
+		if key in ["id","classId","tree","unlock","maxRank","passive"] or row[key] is Dictionary or row[key] is Array or row[key]==null:continue
+		var line:=HBoxContainer.new();field_panel.add_child(line)
+		var label:=Label.new();label.text=str(key);label.custom_minimum_size.x=125;line.add_child(label)
+		if row[key] is bool:
+			var toggle:=CheckBox.new();toggle.button_pressed=row[key];toggle.toggled.connect(func(value:bool):set_field(key,value));line.add_child(toggle)
+		elif row[key] is float or row[key] is int:
+			var number:=SpinBox.new();number.min_value=-100000;number.max_value=100000;number.step=0.01;number.value=float(row[key]);number.value_changed.connect(func(value:float):set_field(key,value));line.add_child(number)
+		else:
+			var input:=LineEdit.new();input.text=str(row[key]);input.size_flags_horizontal=Control.SIZE_EXPAND_FILL;input.text_changed.connect(func(value:String):set_field(key,value));line.add_child(input)
+
+func set_field(key:String,value:Variant)->void:
+	var row:Variant=JSON.parse_string(edit.text)
+	if row is Dictionary:row[key]=value;edit.text=JSON.stringify(row,"  ")
+
+func remember()->void:
+	undo_stack.append(JSON.stringify(root_data));if undo_stack.size()>20:undo_stack.pop_front()
+	dirty=true
+
+func undo_change()->void:
+	if undo_stack.is_empty():return
+	root_data=JSON.parse_string(undo_stack.pop_back());current_rows=root_data if collection_key=="" else root_data[collection_key]
+	clear_fields();edit.text="";refresh_rows();dirty=true;result.text="Dernière modification annulée."
 
 func add_row()->void:
-	active_index=-1
+	if source_name=="catalog":result.text="Identifiants partagés verrouillés.";return
+	clear_fields();active_index=-1
 	key_edit.text="new_id" if current_rows is Dictionary else ""
 	edit.text="{\n  \"id\": \"new_id\",\n  \"name\": \"Nouveau\"\n}"
 	result.text="Compléter tous les champs, puis appliquer."
 
 func delete_row()->void:
+	if source_name=="catalog":result.text="Identifiants partagés verrouillés.";return
 	if active_index<0:return
+	remember()
 	var key:Variant=row_keys[active_index]
 	if current_rows is Dictionary:current_rows.erase(key)
 	else:current_rows.remove_at(int(key))
@@ -85,6 +129,8 @@ func delete_row()->void:
 func apply_row()->void:
 	var row:Variant=JSON.parse_string(edit.text)
 	if not row is Dictionary:result.text="Une ligne doit être un objet JSON.";return
+	if source_name=="catalog" and (active_index<0 or row.get("id")!=current_rows[row_keys[active_index]].get("id")):result.text="Identifiant partagé immuable.";return
+	remember()
 	if current_rows is Dictionary:
 		var key:String=key_edit.text.strip_edges()
 		if key=="" or (active_index<0 and current_rows.has(key)):result.text="Identifiant vide ou déjà utilisé.";return
@@ -127,4 +173,5 @@ func save_source()->void:
 	var file:=FileAccess.open(path,FileAccess.WRITE)
 	if file==null:result.text="Écriture impossible.";return
 	file.store_string(JSON.stringify(root_data,"  ")+"\n");file.close()
+	dirty=false
 	result.text="Enregistré : "+path+" — lancer la validation globale avant commit."
