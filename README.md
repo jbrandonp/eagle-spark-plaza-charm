@@ -17,4 +17,4 @@ Source branch: engineering/stabilization. Keep this repository as source of trut
 ## Prompt to Muse
 "Create a playable Space called Shadows of the Abyss using this repository, following MUSE_IMPORT.md exactly. Prefer the verified full Godot Web package if supported; otherwise use the verified self-contained Canvas index.html. Reuse the compiled game and its source without rewriting it. Make the game usable inside the Space on mobile and PC, preserve all supported gameplay and assets, adapt only the host integration where necessary. Test twice on both form factors and report concrete limitations rather than claiming success for untested features."
 
-Full package not published for this commit; consult the Godot QA job.
+Verified full package: full/index.html (serve the directory intact).
