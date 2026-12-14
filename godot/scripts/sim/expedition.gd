@@ -39,6 +39,8 @@ var layout_version:int=2
 var expansion_data:Dictionary=JSON.parse_string(FileAccess.get_file_as_string("res://data/expansion.json"))
 var campaign_extended:bool=false
 var challenge_tier:int=0
+var highest_challenge:int=0
+var boss_recovery:float=0.0
 var bell_hits:int=0
 var shred:bool=false
 var skill_cds:Dictionary={}
@@ -177,6 +179,7 @@ func load_floor(index:int)->void:
 	spike_timer=4
 	summon_timer=5
 	boss_engaged=false
+	boss_recovery=0.0
 	objective_dead=false
 	exit_warning=false
 	outcome="play"
@@ -275,6 +278,9 @@ func hit_enemy(e:Dictionary,raw:float,kind:String,can_miss:bool=true,bleed:float
 	if e["rank"]=="boss" and pos.distance_to(center(plan["boss"]))>9:return false
 	if can_miss and rng.randf()>Combat.hit_chance(attack_rating,float(def["defense"]),balance):return false
 	if raw<=0:return true
+	var attrs:Dictionary=gear.get("attrs",{})
+	if can_miss:
+		raw+=maxf(0,(float(attrs.get("str",10))-10)*0.25) if kind=="physical" else maxf(0,(float(attrs.get("int",10))-10)*0.3)
 	var damage:=Combat.mitigate(raw*(1.25 if shrine_bonus>0 and kind=="physical" else 1.0)*(1.0+enemy_effect(e,"taken"))*(1.0+buff_value("dmg") if kind=="physical" else 1.0),kind,float(def["armor"])+enemy_effect(e,"armor")+(40.0 if e.get("affix","")=="warded" else 0.0),0.15 if e.get("affix","")=="warded" and kind!="physical" else 0.0,balance)
 	if can_miss and rng.randf()<Combat.crit_chance(float(gear.get("attrs",{}).get("dex",10)),float(gear.get("crit",0)),balance):damage*=1.5
 	if kind=="physical" and shred and can_miss:damage*=1.15;shred=false
@@ -562,7 +568,9 @@ func ai(e:Dictionary,dt:float)->void:
 				e["pos"]=boss_center
 			return
 		boss_engaged=true
+		boss_recovery=maxf(0,boss_recovery-dt)
 		boss_patterns(e,dt)
+		if boss_recovery>0:return
 	if dist>10 or float(e["recover"])>0 or stealth_timer>0:return
 	if enemy_effect(e,"fear")>0:
 		e["pos"]=slide(ep,-ep.direction_to(pos)*float(def["speed"])*dt,0.2);return
@@ -610,22 +618,26 @@ func boss_patterns(e:Dictionary,dt:float)->void:
 		if e["kind"]=="tide_warden":
 			announce(e,e["pos"],"line",Vector2(e["pos"]).direction_to(pos),1.4,0.7)
 		elif e["kind"]=="hollow_regent":
-			bell_timer=2.8 if ratio<0.35 else 3.1
+			# One readable special followed by a punish window; no concurrent ordinary attack.
+			bell_timer=3.6 if ratio<0.35 else 4.0
+			boss_recovery=2.0
+			for i in range(warnings.size()-1,-1,-1):
+				if int(warnings[i]["source"])==int(e["id"]):warnings.remove_at(i)
 			if ratio<0.7 and rng.randf()<0.5:
 				announce(e,e["pos"],"line",Vector2(e["pos"]).direction_to(pos),1.4,0.9,0.9,"shadow")
 			else:announce(e,pos,"circle",Vector2.ZERO,1.65,0.9,0.8,"shadow")
 		else:announce(e,pos,"circle",Vector2.ZERO,1.6,0.55)
 	if ratio<0.7:
 		spike_timer-=dt
-		if spike_timer<=0:
-			spike_timer=6.5 if e["kind"]=="hollow_regent" else 5.0
+		if spike_timer<=0 and (e["kind"]!="hollow_regent" or boss_recovery<=0):
+			spike_timer=7.5 if e["kind"]=="hollow_regent" else 5.0
 			for i in range(2 if e["kind"]=="hollow_regent" else 3):
 				var location:=pos+Vector2(rng.randf_range(-3,3),rng.randf_range(-3,3))
 				if valid_position(location,0.0):announce(e,location,"circle",Vector2.ZERO,1.0,0.7 if e["kind"]=="hollow_regent" else 0.45,0.7 if e["kind"]=="hollow_regent" else 1.0,"shadow" if e["kind"]=="hollow_regent" else "")
 	if ratio<0.35:
 		summon_timer-=dt
-		if summon_timer<=0:
-			summon_timer=10 if e["kind"]=="hollow_regent" else 8
+		if summon_timer<=0 and (e["kind"]!="hollow_regent" or boss_recovery<=0):
+			summon_timer=12 if e["kind"]=="hollow_regent" else 8
 			var alive:int=0
 			for other in enemies:
 				if bool(other["summoned"]) and float(other["hp"])>0:alive+=1
@@ -657,7 +669,7 @@ func tick(dt:float,wish:Vector2,aim:Vector2,basic:bool,primary:bool,secondary:bo
 	regen_pause=maxf(0,regen_pause-dt)
 	potion_cd=maxf(0,potion_cd-dt)
 	if regen_pause<=0:stamina=minf(100,stamina+float(p["stamina_regen"])*dt)
-	if mutator!="silence":mana=minf(max_mana,mana+1.6*dt)
+	if mutator!="silence":mana=minf(max_mana,mana+(1.2+float(gear.get("attrs",{}).get("nrg",10))*0.08)*dt)
 	hp=minf(max_hp,hp+0.5*dt)
 	var direction:=move_direction(wish)
 	if dodge_buffer>0 and dodge_timer<=0 and stamina>=float(p["dodge_cost"]):
@@ -1007,11 +1019,12 @@ func interact()->void:
 	if outcome=="dead":
 		gold=floori(gold*0.9)
 		var used:bool=shrine_used
+		var old_vow:bool=vow
 		var opened:bool=chest_opened
 		var pending:Array[Dictionary]=drops.duplicate(true)
 		load_floor(floor_index)
 		drops.assign(pending)
-		shrine_used=used;chest_opened=opened
+		shrine_used=used;chest_opened=opened;vow=old_vow
 		return
 	if outcome!="play":return
 	if use_shrine():return
@@ -1037,9 +1050,14 @@ func interact()->void:
 			message="Le legs est au sol. F à nouveau pour partir sans lui."
 			return
 		outcome="win"
+		if challenge_tier>highest_challenge:
+			highest_challenge=challenge_tier
+			essence+=3+challenge_tier
 		message=story.get("epilogue","Veyre a encore un ciel. Échap : retour.")
 		if not campaign_extended:message+=" | Suite : Acte II"
-		else:message+=" | Épreuve : palier "+str(challenge_tier+1)
+		else:
+			if challenge_tier>=int(expansion_data["endgame"]["maximumTier"]):message+=" | Tous les paliers accomplis."
+			else:message+=" | Épreuve : palier "+str(challenge_tier+1)
 
 func place_lore()->void:
 	lore_nodes.clear()
@@ -1073,13 +1091,15 @@ func snapshot()->Dictionary:
 		var row:Dictionary=d.duplicate(true)
 		row["pos"]=pack_point(d["pos"])
 		stored_drops.append(row)
-	return {"campaign_extended":campaign_extended,"challenge_tier":challenge_tier,"essence":essence,"specialization":specialization,"completed_chapters":completed_chapters.duplicate(),"layout_version":layout_version,"rewarded":rewarded.duplicate(),"discovered":discovered.duplicate(),"floor_kills":floor_kills,"chest_opened":chest_opened,"attribute_points":attribute_points,"run_damage":run_damage,"run_potions":run_potions,"run_dodges":run_dodges,"equipment":equipment.duplicate(true),"ranks":ranks.duplicate(),"selected_skills":selected_skills.duplicate(),"allocated":allocated.duplicate(),"shrine_used":shrine_used,"shrine_bonus":shrine_bonus,"shrine_slow":shrine_slow,"protected_gold":protected_gold,"bell_hits":bell_hits,"version":1,"class":class_id,"seed":str(seed_value),"rng":str(rng.state),"floor":floor_index,"pos":pack_point(pos),"hp":hp,"max_hp":max_hp,"mana":mana,"max_mana":max_mana,"stamina":stamina,"armor":armor,"ar":attack_rating,"gold":gold,"level":level,"xp":xp,"skill_points":skill_points,"primary_rank":primary_rank,"secondary_rank":secondary_rank,"potions":potions.duplicate(),"inventory":inventory.duplicate(true),"weapon_power":weapon_power,"weapon_name":weapon_name,"enemies":stored_enemies,"drops":stored_drops,"next_id":next_id,"objective_dead":objective_dead,"boss_engaged":boss_engaged,"vow":vow,"deaths":deaths,"kills":kills,"seconds":seconds,"lore_seen":lore_seen.duplicate(),"outcome":outcome}
+	return {"highest_challenge":highest_challenge,"campaign_extended":campaign_extended,"challenge_tier":challenge_tier,"essence":essence,"specialization":specialization,"completed_chapters":completed_chapters.duplicate(),"layout_version":layout_version,"rewarded":rewarded.duplicate(),"discovered":discovered.duplicate(),"floor_kills":floor_kills,"chest_opened":chest_opened,"attribute_points":attribute_points,"run_damage":run_damage,"run_potions":run_potions,"run_dodges":run_dodges,"equipment":equipment.duplicate(true),"ranks":ranks.duplicate(),"selected_skills":selected_skills.duplicate(),"allocated":allocated.duplicate(),"shrine_used":shrine_used,"shrine_bonus":shrine_bonus,"shrine_slow":shrine_slow,"protected_gold":protected_gold,"bell_hits":bell_hits,"version":1,"class":class_id,"seed":str(seed_value),"rng":str(rng.state),"floor":floor_index,"pos":pack_point(pos),"hp":hp,"max_hp":max_hp,"mana":mana,"max_mana":max_mana,"stamina":stamina,"armor":armor,"ar":attack_rating,"gold":gold,"level":level,"xp":xp,"skill_points":skill_points,"primary_rank":primary_rank,"secondary_rank":secondary_rank,"potions":potions.duplicate(),"inventory":inventory.duplicate(true),"weapon_power":weapon_power,"weapon_name":weapon_name,"enemies":stored_enemies,"drops":stored_drops,"next_id":next_id,"objective_dead":objective_dead,"boss_engaged":boss_engaged,"vow":vow,"deaths":deaths,"kills":kills,"seconds":seconds,"lore_seen":lore_seen.duplicate(),"outcome":outcome}
 
 func restore(saved:Dictionary)->bool:
 	if int(saved.get("version",0))!=1 or saved.get("class","")!=class_id or str(saved.get("seed",""))!=str(seed_value):return false
 	var index:int=int(saved.get("floor",0))
 	if bool(saved.get("campaign_extended",false)):load_extension()
 	challenge_tier=int(saved.get("challenge_tier",0))
+	highest_challenge=int(saved.get("highest_challenge",0))
+	if highest_challenge<0 or highest_challenge>challenge_tier:return false
 	if challenge_tier<0 or challenge_tier>int(expansion_data["endgame"]["maximumTier"]) or (challenge_tier>0 and (not campaign_extended or index<7)):return false
 	if index<1 or index>floors.size() or not point_valid(saved.get("pos")):return false
 	var numbers:Array[String]=["hp","max_hp","mana","max_mana","stamina","armor","ar","gold","level","xp","skill_points","primary_rank","secondary_rank","weapon_power","next_id","deaths","kills","seconds"]

@@ -201,5 +201,28 @@ func _initialize() -> void:
 	regent.bell_timer=0;regent.spike_timer=99;regent.summon_timer=99
 	regent.boss_patterns(regent_enemy,0.1)
 	check(regent.warnings.size()==1 and float(regent.warnings[0]["delay"])>=0.9,"Regent announces a single readable special attack")
+	var challenge_run:=Expedition.new(campaign,balance,design,classes,floors,"ashen",22)
+	challenge_run.load_extension()
+	var previous_health:float=0
+	for tier in range(1,21):
+		challenge_run.floor_index=8;challenge_run.outcome="win"
+		check(challenge_run.start_challenge() and challenge_run.challenge_tier==tier,"challenge unlock %d"%tier)
+		for index in [7,8]:
+			challenge_run.load_floor(index)
+			check(not Dungeon.astar(challenge_run.tiles,challenge_run.plan["start"],challenge_run.plan["boss"]).is_empty(),"challenge path %d:%d"%[tier,index])
+		var boss:Dictionary={}
+		for e in challenge_run.enemies:
+			if e["rank"]=="boss":boss=e;break
+		check(float(boss["max_hp"])>previous_health,"challenge HP scales %d"%tier)
+		previous_health=float(boss["max_hp"])
+		challenge_run.pos=Expedition.center(challenge_run.plan["boss"]);challenge_run.objective_dead=true;challenge_run.drops.clear()
+		var old_essence:int=challenge_run.essence
+		challenge_run.interact()
+		check(challenge_run.outcome=="win" and challenge_run.highest_challenge==tier and challenge_run.essence==old_essence+3+tier,"challenge reward %d"%tier)
+		challenge_run.interact()
+		check(challenge_run.essence==old_essence+3+tier,"challenge reward guarded")
+	check(not challenge_run.start_challenge(),"endgame tier cap")
+	var loaded_challenge:=Expedition.new(campaign,balance,design,classes,floors,"ashen",22)
+	check(loaded_challenge.restore(JSON.parse_string(JSON.stringify(challenge_run.snapshot()))) and loaded_challenge.highest_challenge==20,"challenge record persistence")
 	print("Godot foundation checks; failures: ", failures)
 	quit(1 if failures else 0)

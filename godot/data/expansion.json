@@ -121,15 +121,15 @@
     },
     "hollow_regent": {
       "name": "Régent creux",
-      "hp": 560,
-      "damage": 14,
+      "hp": 520,
+      "damage": 12,
       "armor": 24,
       "defense": 22,
       "speed": 3,
       "range": 2,
       "radius": 1.7,
       "windup": 0.6,
-      "recovery": 1.3,
+      "recovery": 1.65,
       "type": "physical",
       "home": 8
     }

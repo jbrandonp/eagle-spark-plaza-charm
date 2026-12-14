@@ -94,6 +94,8 @@ jobs:
         run: timeout 240s godot --headless --path godot --script res://tests/playthrough.gd -- --builds
       - name: Native eight-floor expansion matrix
         run: timeout 240s godot --headless --path godot --script res://tests/playthrough.gd -- --expansion
+      - name: Native first endgame tier action-only matrix
+        run: timeout 240s godot --headless --path godot --script res://tests/playthrough.gd -- --challenge
       - run: godot --headless --path godot res://tools/content_editor.tscn --quit-after 3
       - name: Software-rendered native scene smoke
         run: |
@@ -112,6 +114,7 @@ jobs:
             qa-artifacts/godot-balance.json
             qa-artifacts/godot-builds.json
             qa-artifacts/godot-expansion.json
+            qa-artifacts/godot-challenge.json
             qa-artifacts/native-screens/
             qa-artifacts/software-benchmark.json
           if-no-files-found: warn
