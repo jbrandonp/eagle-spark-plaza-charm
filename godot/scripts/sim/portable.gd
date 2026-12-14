@@ -24,7 +24,7 @@ static func item_in(catalog:Dictionary,it:Variant)->Dictionary:
 	if it.has("sigil"):row["sigil"]=it["sigil"]
 	return row if Catalog.valid_item(catalog,row) else {}
 static func export_run(run:RefCounted)->String:
-	if run==null or run.outcome!="play" or not run.at_forge() or run.floor_kills!=0 or not run.drops.is_empty() or run.contract_id!="" or run.objective_dead:return ""
+	if run==null or run.outcome!="play" or not run.at_forge() or run.floor_kills!=0 or not run.drops.is_empty() or run.contract_id!="" or run.objective_dead or run.chest_opened or run.shrine_used:return ""
 	for e in run.enemies:
 		if float(e["hp"])<float(e["max_hp"]):return ""
 	for key in run.rewarded:
@@ -104,10 +104,18 @@ static func import_run(raw:String)->RefCounted:
 	for id in p["bestiary"]:
 		if not run.rules["enemies"].has(id) or not integer(p["bestiary"][id],0,1000000):return null
 		run.bestiary[id]=int(p["bestiary"][id])
+		run.kills+=int(p["bestiary"][id])
 	if not p.get("potions") is Array or p["potions"].size()!=2 or not integer(p["potions"][0],0,20) or not integer(p["potions"][1],0,20):return null
 	run.level=int(p["level"]);run.xp=int(p["xp"]);run.skill_points=int(p["skillPoints"]);run.attribute_points=3*(run.level-1)
 	run.gold=int(p["gold"]);run.protected_gold=int(p["protectedGold"]);run.essence=int(p["essence"]);run.specialization=p["specialization"]
 	run.equipment=equipment;run.ranks=p["ranks"].duplicate();run.selected_skills=p["bar"].duplicate();run.potions.assign([int(p["potions"][0]),int(p["potions"][1])])
 	run.challenge_tier=int(p["tier"]);run.highest_challenge=int(p["highest"]);run.refresh_gear();run.load_floor(int(p["floor"]))
+	if run.kills>0:run.unlock_achievement("first_blood")
+	if run.kills>=100:run.unlock_achievement("hundred")
+	if run.completed_chapters.has(4):run.unlock_achievement("act1")
+	if run.completed_chapters.has(8) or run.challenge_tier>0:run.unlock_achievement("act3")
+	if run.completed_chapters.has(10):run.unlock_achievement("act4")
+	if run.highest_challenge>=10:run.unlock_achievement("tier10")
+	if run.highest_challenge>=20:run.unlock_achievement("tier20")
 	run.message="Point de reprise transféré. Répartis tes attributs."
 	return run

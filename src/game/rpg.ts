@@ -1,3 +1,4 @@
+import {rollItem} from "./loot"
 import {BASE_MAP,AFFIX_MAP,AFFIXES,SKILLS,SKILL_MAP} from "./data"
 import {NATIVE_CRAFT} from "./muse-content"
 import type {Item,DamageType} from "./types"
@@ -26,25 +27,27 @@ export function inscribe(w:World,index:number,id:SigilId){
  const item=w.player.inv[index];if(!atForge(w)||w.player.level<7||!item||item.sigil||!validSigil(item,id)||!pay(w,70,12))return false
  w.player.inv[index]={...item,sigil:id};w.log="Sceau inscrit : "+SETS[id].name;return true
 }
-export function forge(w:World,index:number,operation:"enchant"|"promote"){
+export function forge(w:World,index:number,operation:"enchant"|"promote",affixIndex=0){
  const item=w.player.inv[index],recipe=NATIVE_CRAFT[operation]
- if(!atForge(w)||!item||!BASE_MAP[item.baseId]||item.rarity==="legendary"||w.gold+w.stashGold<recipe.gold||w.essence<recipe.essence)return false
+ if(!recipe||!atForge(w)||!item||!BASE_MAP[item.baseId]||item.rarity==="legendary"||w.gold+w.stashGold<recipe.gold||w.essence<recipe.essence)return false
  const next:Item={...item,affixes:item.affixes.map(a=>({...a}))}
  const tier=(item.ilvl<6?0:item.ilvl<12?1:2)+(item.rarity==="epic"?1:0)
  if(operation==="enchant"){
-  const a=next.affixes[0],def=a&&AFFIX_MAP[a.id];if(!a||!def)return false
-  const range=def.tiers[Math.min(tier,def.tiers.length-1)]!;a.value=w.rng.int(range[0],range[1])
+  if(!Number.isSafeInteger(affixIndex)||affixIndex<0||affixIndex>=next.affixes.length||!["magic","rare","epic"].includes(item.rarity))return false
+  const families=new Set(next.affixes.filter((_,i)=>i!==affixIndex).map(a=>AFFIX_MAP[a.id]?.family))
+  const pool=AFFIXES.filter(a=>!families.has(a.family));if(!pool.length)return false
+  const chosen=w.rng.pick(pool),range=chosen.tiers[Math.min(tier,chosen.tiers.length-1)]!
+  next.affixes[affixIndex]={id:chosen.id,value:w.rng.int(range[0],range[1])}
  }else{
-  if(item.rarity!=="magic"&&item.rarity!=="rare")return false
-  next.rarity=item.rarity==="magic"?"rare":"epic"
-  const families=new Set(next.affixes.map(a=>AFFIX_MAP[a.id]?.family))
-  while(next.affixes.length<4){const pool=AFFIXES.filter(a=>!families.has(a.family));if(!pool.length)return false;const a=w.rng.pick(pool);families.add(a.family);const range=a.tiers[Math.min(tier+(next.rarity==="epic"?1:0),a.tiers.length-1)]!;next.affixes.push({id:a.id,value:w.rng.int(range[0],range[1])})}
+  if(item.rarity!=="normal"&&item.rarity!=="magic")return false
+  next.rarity=item.rarity==="normal"?"magic":"rare"
+  next.affixes=rollItem(w.rng,item.ilvl,next.rarity).affixes
  }
  if(!pay(w,recipe.gold,recipe.essence))return false
  w.player.inv[index]=next;w.log="La forge a changé le legs.";return true
 }
 export function chooseContract(w:World,id:ContractId){
- if(w.town||!atForge(w)||w.floorContract||!Object.hasOwn(CONTRACTS,id)||w.actors.some(a=>a.dead&&!a.summoned))return false
+ if(w.town||!atForge(w)||w.floorContract||!Object.hasOwn(CONTRACTS,id)||w.actors.some(a=>a.dead&&!a.summoned)||w.rewardedEnemies.some(key=>key.startsWith(w.challengeTier+":"+w.floorIndex+":")))return false
  w.floorContract={id,floor:w.floorIndex,tier:w.challengeTier,kills:[],claimed:false};w.log=CONTRACTS[id].description;return true
 }
 export function contractProgress(w:World){const c=w.floorContract;if(!c||w.town||c.floor!==w.floorIndex||c.tier!==w.challengeTier)return 0

@@ -17,4 +17,10 @@ try{
  assert.equal(downloads.some(x=>x.endsWith("index.pck")),false,"corrupt WASM rejected before game startup")
  await page.getByRole("button",{name:"Retour au lanceur",exact:true}).filter({visible:true}).first().click()
  console.log("MUSE_SPACE_CORRUPTION_REJECTED")
+ const packPage=await browser.newPage()
+ await packPage.route("**/assets/full/index.pck",async route=>{const response=await route.fetch(),bytes=Buffer.from(await response.body());bytes[0]^=1;return route.fulfill({response,body:bytes})})
+ await packPage.goto(url)
+ await packPage.getByRole("button",{name:"Jouer — campagne 3D complète"}).click()
+ await packPage.getByText("Intégrité incorrecte : assets/full/index.pck",{exact:false}).waitFor({timeout:90000})
+ console.log("MUSE_SPACE_PACK_CORRUPTION_REJECTED")
 }finally{await browser.close()}

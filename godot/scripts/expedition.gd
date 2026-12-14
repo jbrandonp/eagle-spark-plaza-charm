@@ -45,6 +45,7 @@ var presentation:Dictionary={}
 var settings_panel:PanelContainer
 var camera_impulse:float=0.0
 var visual_clock:float=0.0
+var animation_tick:int=0
 var skills_panel:PanelContainer
 var skill_list:VBoxContainer
 var shrine_view:MeshInstance3D
@@ -576,6 +577,10 @@ func tint(visual:MeshInstance3D,color:Color)->void:
 	mat.albedo_color=color
 
 func update_visuals()->void:
+	animation_tick+=1
+	var viewport_size:Vector2=get_viewport().get_visible_rect().size
+	var visibility_radius:float=camera.size*maxf(1.0,viewport_size.x/maxf(1.0,viewport_size.y))*0.75+8.0
+	var economy:bool=int(presentation.get("quality",1))==0
 	player.position=p3(sim.pos,0)
 	player.configure(sim.class_id)
 	player.rotation.y=atan2(-sim.facing.x,-sim.facing.y)
@@ -587,10 +592,13 @@ func update_visuals()->void:
 	previous_player=player.position
 	for i in range(enemy_pool.size()):
 		var visual:=enemy_pool[i]
-		visual.visible=i<sim.enemies.size() and float(sim.enemies[i]["hp"])>0
-		enemy_labels[i].visible=false
-		if not visual.visible:continue
+		if i>=sim.enemies.size() or float(sim.enemies[i]["hp"])<=0:
+			visual.hide();enemy_labels[i].hide();continue
 		var e:Dictionary=sim.enemies[i]
+		var distance:float=Vector2(e["pos"]).distance_to(sim.pos)
+		if distance>visibility_radius:
+			visual.hide();enemy_labels[i].hide();continue
+		visual.show()
 		visual.configure(String(e["kind"]))
 		var next_position:=p3(e["pos"],0)
 		var moving:bool=visual.position.distance_to(next_position)>0.015
@@ -600,13 +608,17 @@ func update_visuals()->void:
 		var eid:int=e["id"]
 		if visual_enemy_hp.has(eid) and float(e["hp"])<float(visual_enemy_hp[eid])-0.5:visual.react_to_hit()
 		visual_enemy_hp[eid]=float(e["hp"])
-		visual.animate(visual_dt,moving,clampf(float(e["recover"])*2,0,1))
-		if Vector2(e["pos"]).distance_to(sim.pos)<7.5:
+		var reduced:bool=economy and distance>12.0
+		if not reduced or (animation_tick+i)%4==0:
+			visual.animate(minf(0.1,visual_dt*(4.0 if reduced else 1.0)),moving,clampf(float(e["recover"])*2,0,1))
+		if distance<7.5:
 			var label:=enemy_labels[i]
 			label.visible=true
 			label.position=visual.position+Vector3(0,1.9*visual.scale.y,0)
-			label.text="%s %s %d/%d"%[sim.rules["enemies"][e["kind"]]["name"],e.get("affix",""),e["hp"],e["max_hp"]]
+			var label_text:String="%s %s %d/%d"%[sim.rules["enemies"][e["kind"]]["name"],e.get("affix",""),e["hp"],e["max_hp"]]
+			if label.text!=label_text:label.text=label_text
 			label.modulate=Color("#efc778") if e["rank"]!="normal" else Color("#e8dfd2")
+		else:enemy_labels[i].hide()
 	for i in range(warning_pool.size()):
 		var visual:=warning_pool[i]
 		visual.visible=i<sim.warnings.size()
@@ -714,7 +726,7 @@ func _physics_process(delta:float)->void:
 		return
 	if paused_run:
 		if Input.is_action_just_pressed("pause") and not is_instance_valid(transfer) and not was_hidden:set_run_paused(false)
-		update_visuals();return
+		return
 	if Input.is_action_just_pressed("inventory"):menu_action("bag")
 	if Input.is_action_just_pressed("map"):menu_action("map")
 	if skills_panel.visible or bag_panel.visible or journal_panel.visible or settings_panel.visible:

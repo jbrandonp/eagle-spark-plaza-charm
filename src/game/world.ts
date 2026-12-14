@@ -116,6 +116,8 @@ export type Zone = {
   dmg: number
   type: DamageType
   from: string
+  skillId: string
+  rank: number
   status: SkillDef["status"]
   pull: number
   pulled: boolean
@@ -192,6 +194,7 @@ export type World = {
   specialization:string
   floorContract:FloorContract|null
   rewardedObjectives:string[]
+  rewardedEnemies:string[]
   gold: number
   stashGold: number
   player: Player
@@ -405,7 +408,7 @@ export function createWorld(classId: ClassId, seed: number, extended = false): W
     vow: false,
     metrics: freshMetrics(),
     cleared: Array.from({length:extended?11:5},()=>false),
-    campaignLength:extended?10:4,challengeTier:0,highestChallenge:0,essence:0,bestiary:{},specialization:"",floorContract:null,rewardedObjectives:[],
+    campaignLength:extended?10:4,challengeTier:0,highestChallenge:0,essence:0,bestiary:{},specialization:"",floorContract:null,rewardedObjectives:[],rewardedEnemies:[],
     gold: 0,
     stashGold: 0,
     player: makePlayer(classId),
@@ -863,6 +866,9 @@ function killActor(w: World, a: Actor) {
   a.hp = 0
   mote(w, a.x, a.z, a.color, 10)
   if (a.summoned) return
+  const rewardKey=w.challengeTier+":"+a.id
+  if(w.rewardedEnemies.includes(rewardKey)){finishObjective(w,a,false);return}
+  w.rewardedEnemies.push(rewardKey)
   w.metrics.kills++
   w.bestiary[a.enemyId]=(w.bestiary[a.enemyId]??0)+1
   if(w.floorContract&&!w.floorContract.kills.includes(a.id))w.floorContract.kills.push(a.id)
@@ -919,6 +925,9 @@ function killActor(w: World, a: Actor) {
       from: a.id,
     })
   }
+  finishObjective(w,a,true)
+}
+function finishObjective(w:World,a:Actor,rewarded:boolean){
   if (a.rank === "boss" || (a.rank === "guardian" && !w.actors.some((o) => !o.dead && (o.rank === "boss" || o.rank === "guardian") && o.id !== a.id))) {
     w.objectiveDead = !w.actors.some((o) => !o.dead && (o.rank === "boss" || o.rank === "guardian"))
   }
@@ -927,8 +936,8 @@ function killActor(w: World, a: Actor) {
     w.locked = false
     w.packets = w.packets.filter(pk => pk.from !== a.id)
     w.traps = []
-    w.chests.push({ x: a.x, z: a.z, opened: false, kind: "boss" })
-    say(w, "La cloche se tait. Un coffre reste au centre.")
+    if(rewarded&&!w.chests.some(c=>c.kind==="boss"))w.chests.push({ x: a.x, z: a.z, opened: false, kind: "boss" })
+    say(w, rewarded?"La cloche se tait. Un coffre reste au centre.":"La cloche se tait. Le legs a déjà été attribué.")
     for (const o of w.actors) if (o.summoned) o.dead = true
   } else if (w.objectiveDead && !w.town) {
     say(w, "Le gardien tombe. Les escaliers cèdent.")
@@ -1023,7 +1032,7 @@ function applyDamage(
   if (opts.type === "physical") raw += Math.max(0, (d.str - 10) * 0.25)
   if (opts.type !== "physical") raw += Math.max(0, (d.int - 10) * 0.3)
   if (opts.type === "fire") raw *= 1 + d.firePct
-  raw *= 1 + w.player.statuses.reduce((sum, st) => sum + (st.id === "iron" && opts.type !== "physical" ? 0 : st.dmg), 0)
+  raw *= 1 + w.player.statuses.reduce((sum, st) => sum + ((st.id === "iron"||st.id==="bloodshrine") && opts.type !== "physical" ? 0 : st.dmg), 0)
   if (opts.backstab) raw *= 1.6
   if (opts.skillId && SKILL_MAP[opts.skillId]?.execute && a.hp / a.maxHp < 0.3) raw *= 1.8
   raw*=specializationMultiplier(w,opts.type,opts.skillId,opts.zone)
@@ -1165,6 +1174,7 @@ export function castSkill(w: World, slot: "primary" | "secondary" | "basic") {
   const rank = p.ranks[id] ?? 0
   if (rank <= 0) return
   if (skill.delivery === "projectile" && w.projs.length + skill.count > 32) return
+  if (skill.delivery === "zone" && w.zones.length>=24)return
   if (p.mana < skill.mana || p.stamina < skill.stamina) {
     say(w, p.mana < skill.mana ? "Pas assez de voix." : "Plus de souffle.")
     return
@@ -1180,7 +1190,7 @@ export function castSkill(w: World, slot: "primary" | "secondary" | "basic") {
     w.metrics.potions++
     if (kind === "hp") p.hp = Math.min(d.maxHp, p.hp + 90)
     else p.mana = Math.min(d.maxMana, p.mana + 60)
-    p.cds[id] = skill.cooldown
+    p.cds[id] = skill.cooldown * (1 - 0.04 * (rank - 1))
     say(w, "La fiole brûle deux fois.")
     return
   }
@@ -1271,6 +1281,7 @@ export function castSkill(w: World, slot: "primary" | "secondary" | "basic") {
       dmg: rollFlat(w, skill, rank),
       type: skill.flat?.type ?? "fire",
       from: "player",
+      skillId:skill.id,rank,
       status: skill.status,
       pull: skill.pull,
       pulled: false,
@@ -1293,7 +1304,7 @@ function strikeArc(w: World, skill: SkillDef, aim: number, rank: number) {
   const hits = isolated ? 3 : 1
   for (const a of w.actors) {
     if (a.dead) continue
-    if (!inArc(w.player.x, w.player.z, aim, a.x, a.z, skill.range, skill.arc)) continue
+    if (!inArc(w.player.x, w.player.z, aim, a.x, a.z, skill.range, skill.arc)||!lineOfSight(w.tiles,w.mapW,w.mapH,tileAt(w.player.x,w.player.z),tileAt(a.x,a.z))) continue
     for (let i = 0; i < hits; i++) {
       const back = skill.backstab && behindTarget(a.x, a.z, a.facing, w.player.x, w.player.z)
       const amount = ((d.dmin + d.dmax) / 2) * (isolated ? scale * 0.4 : scale)
@@ -1343,7 +1354,7 @@ function basicHit(w: World) {
   let rearHit = false
   for (const a of w.actors) {
     if (a.dead) continue
-    if (!inArc(w.player.x, w.player.z, aim, a.x, a.z, d.range + 0.3, 50)) continue
+    if (!inArc(w.player.x, w.player.z, aim, a.x, a.z, d.range + 0.3, 50)||!lineOfSight(w.tiles,w.mapW,w.mapH,tileAt(w.player.x,w.player.z),tileAt(a.x,a.z))) continue
     const rear = behindTarget(a.x, a.z, a.facing, w.player.x, w.player.z)
     const amount = (d.dmin + w.rng.next() * (d.dmax - d.dmin)) * (w.classId === "nightwire" && rear ? 1.2 : 1)
     const hit = applyDamage(w, {
@@ -1724,7 +1735,11 @@ export function restartFloor(w: World) {
   w.mode = "play"
   w.gold = Math.floor(w.gold * 0.9)
   const idx = w.floorIndex || 1
+  const pending=w.town?[]:w.drops;const chests=w.town?[]:w.chests;const shrineUsed=w.shrine?.used??false;const cracked=w.cracked
   enterFloor(w, idx, w.mutator, w.vow)
+  w.drops=pending;if(chests.length)w.chests=chests
+  if(w.shrine)w.shrine.used=shrineUsed
+  if(cracked&&w.cracked){w.cracked.hp=cracked.hp;if(cracked.hp<=0)w.tiles[cracked.tz*w.mapW+cracked.tx]=1}
   say(w, "Même graine. Moins d’or. Les morts ont recommencé.")
 }
 
@@ -2284,8 +2299,9 @@ export function step(w: World, dt: number) {
           canMiss: false,
           canCrit: false,
           zone: true,
+          skillId:z.skillId,
         })
-        if (z.status && !a.dead) addStatus(actorStatus(a), statusOf(z.status, z.type, 1))
+        if (z.status && !a.dead) addStatus(actorStatus(a), statusOf(z.status, z.type, z.rank))
       }
     }
   }
@@ -2461,6 +2477,7 @@ export type SaveBlob = {
   specialization?:string
   floorContract?:FloorContract|null
   rewardedObjectives?:string[]
+  rewardedEnemies?:string[]
   mode?:"play"|"win"
   questDone: boolean
   mutatorPrev: string | null
@@ -2489,7 +2506,7 @@ export function toSave(w: World): SaveBlob {
     floorIndex: w.floorIndex,
     gold: w.gold,
     cleared: [...w.cleared],
-    campaignLength:w.campaignLength,challengeTier:w.challengeTier,highestChallenge:w.highestChallenge,essence:w.essence,bestiary:{...w.bestiary},specialization:w.specialization,floorContract:w.floorContract?{...w.floorContract,kills:[...w.floorContract.kills]}:null,rewardedObjectives:[...w.rewardedObjectives],mode:w.mode==="win"?"win":"play",
+    campaignLength:w.campaignLength,challengeTier:w.challengeTier,highestChallenge:w.highestChallenge,essence:w.essence,bestiary:{...w.bestiary},specialization:w.specialization,floorContract:w.floorContract?{...w.floorContract,kills:[...w.floorContract.kills]}:null,rewardedObjectives:[...w.rewardedObjectives],rewardedEnemies:[...w.rewardedEnemies],mode:w.mode==="win"?"win":"play",
     questDone: w.questDone,
     mutatorPrev: w.mutatorPrev,
     vow: w.vow,
@@ -2505,7 +2522,7 @@ export function toSave(w: World): SaveBlob {
 
 export function applySave(data: SaveBlob): World {
   const w = createWorld(data.classId, data.seed,data.campaignLength===10)
-  w.challengeTier=data.challengeTier??0;w.highestChallenge=data.highestChallenge??0;w.essence=data.essence??0;w.bestiary={...data.bestiary};w.specialization=data.specialization??"";w.floorContract=data.floorContract??null;w.rewardedObjectives=[...(data.rewardedObjectives??[])]
+  w.challengeTier=data.challengeTier??0;w.highestChallenge=data.highestChallenge??0;w.essence=data.essence??0;w.bestiary={...data.bestiary};w.specialization=data.specialization??"";w.floorContract=data.floorContract??null;w.rewardedObjectives=[...(data.rewardedObjectives??[])];w.rewardedEnemies=[...(data.rewardedEnemies??data.floor?.actors.filter(a=>a.dead&&!a.summoned).map(a=>(data.challengeTier??0)+":"+a.id)??[])]
   Object.assign(w.player, data.player)
   w.gold = data.gold
   w.cleared = [...data.cleared]

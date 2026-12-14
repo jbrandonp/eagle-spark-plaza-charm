@@ -43,8 +43,8 @@ const strip=(it:Item):PortableItem=>({baseId:it.baseId,rarity:it.rarity,ilvl:it.
 export function checkpoint(w:World):Checkpoint|null{
  if(w.mode!=="play")return null
  const floor=w.town?nextDescent(w)?.index:w.floorIndex
- if(!floor||(!w.town&&(Math.hypot(w.player.x-w.gate.x,w.player.z-w.gate.z)>2.5||w.actors.some(a=>a.dead||a.hp<a.maxHp)||w.drops.length||w.floorContract||w.objectiveDead)))return null
- if(w.rewardedObjectives.includes(w.challengeTier+":"+floor))return null
+ if(!floor||(!w.town&&(Math.hypot(w.player.x-w.gate.x,w.player.z-w.gate.z)>2.5||w.actors.some(a=>a.dead||a.hp<a.maxHp)||w.drops.length||w.floorContract||w.objectiveDead||w.chests.some(c=>c.opened)||w.shrine?.used)))return null
+ if(w.rewardedObjectives.includes(w.challengeTier+":"+floor)||w.rewardedEnemies.some(key=>key.startsWith(w.challengeTier+":"+floor+":")))return null
  const p=w.player
  const result={classId:w.classId,seed:w.seed,floor,tier:w.challengeTier,highest:w.highestChallenge,level:p.level,xp:p.xp,gold:w.gold,protectedGold:w.stashGold,essence:w.essence,skillPoints:p.skillPoints,ranks:{...p.ranks},bar:[p.bar.primary,p.bar.secondary],equipment:Object.fromEntries(Object.entries(p.equip).filter(([,it])=>!!it).map(([slot,it])=>[slot,strip(it!)])),inventory:p.inv.filter((it):it is Item=>!!it).map(strip),stash:p.stash.filter((it):it is Item=>!!it).map(strip),specialization:w.specialization,completed:w.cleared.flatMap((done,i)=>done?[i]:[]),lore:[...w.loreSeen],bestiary:{...w.bestiary},potions:[p.potions.filter(x=>x==="hp").length,p.potions.filter(x=>x==="mana").length]}
  return validCheckpoint(result)?result:null
@@ -57,9 +57,9 @@ export async function importCheckpoint(raw:string):Promise<World|null>{
 export function restoreCheckpoint(p:Checkpoint):World{
  const w=createWorld(p.classId,p.seed,true),player=w.player
  w.gold=p.gold;w.stashGold=p.protectedGold;w.essence=p.essence;w.challengeTier=p.tier;w.highestChallenge=p.highest;w.specialization=p.specialization
- w.cleared=Array.from({length:11},(_,i)=>p.completed.includes(i));w.loreSeen=[...new Set(p.lore)];w.bestiary={...p.bestiary}
+ w.cleared=Array.from({length:11},(_,i)=>p.completed.includes(i));if(p.tier>0){w.cleared[7]=p.floor===8;w.cleared[8]=false}w.loreSeen=[...new Set(p.lore)];w.bestiary={...p.bestiary};w.metrics.kills=Object.values(p.bestiary).reduce((a,b)=>a+b,0)
  player.level=p.level;player.xp=p.xp;player.unspent=5*(p.level-1);player.skillPoints=p.skillPoints;player.ranks={...p.ranks};player.bar={primary:p.bar[0]!,secondary:p.bar[1]!}
- let seq=1000000;const item=(v:PortableItem):Item=>({...v,affixes:v.affixes.map(a=>({...a})),iid:"it"+(++seq).toString(36)})
+ let seq=1000000;const item=(v:PortableItem):Item=>({baseId:v.baseId,rarity:v.rarity,ilvl:v.ilvl,uniqueId:v.uniqueId,affixes:v.affixes.map(a=>({id:a.id,value:a.value})),...(v.sigil?{sigil:v.sigil}:{}),iid:"it"+(++seq).toString(36)})
  player.equip=Object.fromEntries(slots.map(s=>[s,p.equipment[s]?item(p.equipment[s]!):null])) as Equip
  player.inv=Array.from({length:40},(_,i)=>p.inventory[i]?item(p.inventory[i]!):null)
  player.stash=Array.from({length:60},(_,i)=>p.stash[i]?item(p.stash[i]!):null)

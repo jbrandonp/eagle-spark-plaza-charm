@@ -45,7 +45,10 @@
    if(!manifest||!diagnostics[0][1]||!diagnostics[1][1])throw Error("WebAssembly ou WebGL 2 indisponible. Choisis la version 2D.");
    await script("assets/full/index.js");const missing=Engine.getMissingFeatures({threads:false});if(missing.length)throw Error(missing.join(" ; "));
    const wasm=await assemble();const expected=url("assets/full/index.wasm");
-   const intercepted=(input,init)=>{const address=new URL(input instanceof Request?input.url:String(input),document.baseURI).href;return address===expected?Promise.resolve(new Response(wasm,{headers:{"Content-Type":"application/wasm","Content-Length":String(wasm.size)}})):realFetch(input,init)};
+   setProgress(0,manifest.pck.bytes,"Vérification des ressources du jeu…");
+   const pckBytes=await fetchPart({path:"assets/full/index.pck",bytes:manifest.pck.bytes,sha256:manifest.pck.sha256});
+   const pck=new Blob([pckBytes]);const expectedPack=url("assets/full/index.pck");
+   const intercepted=(input,init)=>{const address=new URL(input instanceof Request?input.url:String(input),document.baseURI).href;return address===expected?Promise.resolve(new Response(wasm,{headers:{"Content-Type":"application/wasm","Content-Length":String(wasm.size)}})):address===expectedPack?Promise.resolve(new Response(pck,{headers:{"Content-Type":"application/octet-stream","Content-Length":String(pck.size)}})):realFetch(input,init)};
    window.fetch=intercepted;
    const canvas=$("canvas");
    const fit=()=>{const r=$("stage").getBoundingClientRect();const dpr=Math.min(devicePixelRatio||1,matchMedia("(pointer:coarse)").matches?1.5:2,Math.sqrt(2300000/Math.max(1,r.width*r.height)));const w=Math.max(1,Math.round(r.width*dpr)),h=Math.max(1,Math.round(r.height*dpr));if(canvas.width!==w)canvas.width=w;if(canvas.height!==h)canvas.height=h};

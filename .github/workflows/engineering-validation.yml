@@ -121,6 +121,9 @@ jobs:
       - name: Software-rendered benchmark (not physical GPU acceptance)
         run: |
           LIBGL_ALWAYS_SOFTWARE=1 xvfb-run -a godot --audio-driver Dummy --rendering-method gl_compatibility --path godot --resolution 1280x720 -- --benchmark --benchmark-output="$PWD/qa-artifacts/software-benchmark.json"
+      - name: Economy profile benchmark (same software renderer and resolution)
+        run: |
+          LIBGL_ALWAYS_SOFTWARE=1 xvfb-run -a godot --audio-driver Dummy --rendering-method gl_compatibility --path godot --resolution 1280x720 -- --benchmark --benchmark-quality=0 --benchmark-output="$PWD/qa-artifacts/software-benchmark-economy.json"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -135,4 +138,5 @@ jobs:
             qa-artifacts/godot-epilogue.json
             qa-artifacts/native-screens/
             qa-artifacts/software-benchmark.json
+            qa-artifacts/software-benchmark-economy.json
           if-no-files-found: warn
