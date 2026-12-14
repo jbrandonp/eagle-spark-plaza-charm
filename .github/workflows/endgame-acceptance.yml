@@ -2,7 +2,7 @@ name: Endgame acceptance
 on:
   workflow_dispatch:
   push:
-    branches: [engineering/stabilization]
+    branches: [main]
     paths:
       - 'godot/scripts/sim/**'
       - 'godot/data/**'

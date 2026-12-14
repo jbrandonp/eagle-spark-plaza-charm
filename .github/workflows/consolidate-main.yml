@@ -1,0 +1,50 @@
+name: One-time main consolidation
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/consolidate-main.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  verify-and-remove-obsolete-refs:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Verify histories and identical compiled files before deleting only the two retired refs
+        shell: bash
+        run: |
+          set -euo pipefail
+          source=771b6b227e1b51b5cc9e9cdcb205409496930121
+          delivery=c3afb77b2e56456da3e0b95b384ddc3b773dfd6c
+          git merge-base --is-ancestor "$source" HEAD
+          git merge-base --is-ancestor "$delivery" HEAD
+          for path in $(git ls-tree -r --name-only "$delivery" | grep -v '^README.md$'); do
+            test "$(git rev-parse "$delivery:$path")" = "$(git rev-parse "HEAD:muse-ready/$path")"
+          done
+          (cd muse-ready && sha256sum -c SHA256SUMS.txt)
+          (cd muse-ready/full && sha256sum -c SHA256SUMS.txt)
+          check_ref() {
+            local name="$1" expected="$2" actual
+            actual=$(git ls-remote --heads origin "refs/heads/$name" | cut -f1)
+            if [ -n "$actual" ] && [ "$actual" != "$expected" ]; then
+              echo "Ref $name changed since consolidation; refusing deletion"; exit 1
+            fi
+          }
+          check_ref engineering/stabilization "$source"
+          check_ref distribution/muse-space "$delivery"
+          args=()
+          for name in engineering/stabilization distribution/muse-space; do
+            if git ls-remote --heads origin "refs/heads/$name" | grep -q .; then
+              expected="$source"; if [ "$name" = distribution/muse-space ]; then expected="$delivery"; fi
+              args+=("--force-with-lease=refs/heads/$name:$expected" ":refs/heads/$name")
+            fi
+          done
+          if [ "${#args[@]}" -gt 0 ]; then
+            git push --atomic origin "${args[@]}"
+          fi
+          git ls-remote --heads origin
+          test "$(git ls-remote --heads origin | cut -f2)" = "refs/heads/main"

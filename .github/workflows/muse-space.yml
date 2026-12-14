@@ -2,7 +2,7 @@ name: Muse Space portability
 on:
   workflow_dispatch:
   push:
-    branches: [engineering/stabilization]
+    branches: [main]
     paths: ['muse/**','src/game/**','src/components/abyss-game.tsx','src/styles.css','godot/**','scripts/*muse*','.github/workflows/muse-space.yml','MUSE_IMPORT.md']
 permissions:
   contents: read
@@ -132,7 +132,7 @@ jobs:
           path: qa-artifacts/
   publish-canvas-handoff:
     needs: [canvas-double-check, godot-web]
-    if: needs.canvas-double-check.result == 'success' && needs.godot-web.result == 'success' && github.ref == 'refs/heads/engineering/stabilization'
+    if: needs.canvas-double-check.result == 'success' && needs.godot-web.result == 'success' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -147,31 +147,29 @@ jobs:
         with:
           name: muse-godot-full-campaign
           path: ${{ runner.temp }}/muse-ready/full
-      - name: Publish verified import file to dedicated handoff branch
+      - name: Publish verified package within main/muse-ready
         run: |
           set -euo pipefail
           cp MUSE_IMPORT.md "$RUNNER_TEMP/muse-ready/README.md"
           printf '%s\n' "$GITHUB_SHA" > "$RUNNER_TEMP/muse-ready/BUILD-COMMIT.txt"
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          if git ls-remote --exit-code --heads origin distribution/muse-space >/dev/null 2>&1; then
-            git fetch origin distribution/muse-space
-            git switch -C distribution/muse-space FETCH_HEAD
-          else
-            git switch --orphan distribution/muse-space
+          git fetch origin main
+          if [ "$(git rev-parse FETCH_HEAD)" != "$GITHUB_SHA" ]; then
+            echo "Source main changed; refusing stale delivery."
+            exit 1
           fi
-          cp "$RUNNER_TEMP/muse-ready/"index.html "$RUNNER_TEMP/muse-ready/"SHA256SUMS.txt "$RUNNER_TEMP/muse-ready/"README.md "$RUNNER_TEMP/muse-ready/"BUILD-COMMIT.txt .
-          rm -rf full
-          if [ -d "$RUNNER_TEMP/muse-ready/full" ]; then
-            mkdir full
-            cp -a "$RUNNER_TEMP/muse-ready/full/." full/
-            if find full -type f -size +95M | grep -q .; then echo "Full package exceeds safe GitHub file limit; retaining last verified delivery."; exit 1; fi
+          git switch -C main FETCH_HEAD
+          test -s "$RUNNER_TEMP/muse-ready/full/index.wasm"
+          (cd "$RUNNER_TEMP/muse-ready" && sha256sum -c SHA256SUMS.txt)
+          (cd "$RUNNER_TEMP/muse-ready/full" && sha256sum -c SHA256SUMS.txt)
+          if find "$RUNNER_TEMP/muse-ready" -type f -size +95M | grep -q .; then exit 1; fi
+          printf '\nVerified full package: full/index.html (serve the directory intact).\n' >> "$RUNNER_TEMP/muse-ready/README.md"
+          rm -rf muse-ready
+          mkdir muse-ready
+          cp -a "$RUNNER_TEMP/muse-ready/." muse-ready/
+          git add -A muse-ready
+          if ! git diff --cached --quiet; then
+            git commit -m "Verified Muse delivery from $GITHUB_SHA"
+            git push origin HEAD:refs/heads/main
           fi
-          test -s full/index.wasm
-          (cd full && sha256sum -c SHA256SUMS.txt)
-          sha256sum -c SHA256SUMS.txt
-          if [ -d full ]; then printf '\nVerified full package: full/index.html (serve the directory intact).\n' >> README.md; else printf '\nFull package not published for this commit; consult the Godot QA job.\n' >> README.md; fi
-          git add index.html SHA256SUMS.txt README.md BUILD-COMMIT.txt
-          if [ -d full ] || git ls-files full | grep -q .; then git add -A full; fi
-          git diff --cached --quiet || git commit -m "Verified full and Canvas Muse handoff from $GITHUB_SHA"
-          git push origin HEAD:refs/heads/distribution/muse-space

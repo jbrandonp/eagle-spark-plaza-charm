@@ -2,7 +2,7 @@ name: Native export candidates
 on:
   workflow_dispatch:
   push:
-    branches: [engineering/stabilization]
+    branches: [main]
     paths:
       - '.github/workflows/native-export.yml'
       - 'godot/**'
