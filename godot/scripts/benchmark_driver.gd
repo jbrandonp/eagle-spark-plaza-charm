@@ -19,6 +19,9 @@ var max_projectiles:int=0
 var max_warnings:int=0
 var deaths:int=0
 var kills:int=0
+var measured_tier:int=0
+var measured_floor:int=1
+var initial_floor:int=0
 
 func _ready()->void:
 	var args:=OS.get_cmdline_user_args()
@@ -31,6 +34,8 @@ func step(sim:RefCounted,dt:float)->void:
 	if completed:return
 	if sim.outcome=="dead":sim.interact()
 	if sim.outcome!="play":return
+	if initial_floor==0:initial_floor=sim.floor_index
+	measured_tier=sim.challenge_tier;measured_floor=sim.floor_index
 	max_enemies=maxi(max_enemies,sim.enemies.size())
 	max_projectiles=maxi(max_projectiles,sim.projectiles.size())
 	max_warnings=maxi(max_warnings,sim.warnings.size())
@@ -84,7 +89,7 @@ func _process(_delta:float)->void:
 	samples.sort()
 	var sum:float=0
 	for x in samples:sum+=x
-	var result:Dictionary={"benchmark_version":2,"action_frames":actions,"max_enemies":max_enemies,"max_projectiles":max_projectiles,"max_warnings":max_warnings,"kills":kills,"deaths":deaths,"window_size":str(DisplayServer.window_get_size()),"vsync":DisplayServer.window_get_vsync_mode(),"fps_cap":Engine.max_fps,"seconds_sampled":elapsed-2.0,"frames":samples.size(),"mean_ms":sum/maxi(1,samples.size()),"p95_ms":samples[floori((samples.size()-1)*0.95)] if not samples.is_empty() else 0.0,"p99_ms":samples[floori((samples.size()-1)*0.99)] if not samples.is_empty() else 0.0,"mean_fps":1000.0*samples.size()/maxf(0.001,sum),"draw_calls_max":max_draw_calls,"rendered_objects_max":max_objects,"memory_static_bytes":max_static,"reported_video_bytes":max_video,"os":OS.get_name(),"cpu":OS.get_processor_name(),"gpu":RenderingServer.get_video_adapter_name(),"renderer":RenderingServer.get_current_rendering_method(),"resolution":str(get_viewport().get_visible_rect().size),"seed":12,"note":"Frame timing includes render/presentation; capped FPS and software/virtual adapters must be identified."}
+	var result:Dictionary={"benchmark_version":3,"initial_floor":initial_floor,"last_floor":measured_floor,"challenge_tier":measured_tier,"msaa":get_viewport().msaa_3d,"action_frames":actions,"max_enemies":max_enemies,"max_projectiles":max_projectiles,"max_warnings":max_warnings,"kills":kills,"deaths":deaths,"window_size":str(DisplayServer.window_get_size()),"vsync":DisplayServer.window_get_vsync_mode(),"fps_cap":Engine.max_fps,"seconds_sampled":elapsed-2.0,"frames":samples.size(),"mean_ms":sum/maxi(1,samples.size()),"p95_ms":samples[floori((samples.size()-1)*0.95)] if not samples.is_empty() else 0.0,"p99_ms":samples[floori((samples.size()-1)*0.99)] if not samples.is_empty() else 0.0,"mean_fps":1000.0*samples.size()/maxf(0.001,sum),"draw_calls_max":max_draw_calls,"rendered_objects_max":max_objects,"memory_static_bytes":max_static,"reported_video_bytes":max_video,"os":OS.get_name(),"cpu":OS.get_processor_name(),"gpu":RenderingServer.get_video_adapter_name(),"renderer":RenderingServer.get_current_rendering_method(),"resolution":str(get_viewport().get_visible_rect().size),"seed":12,"note":"Frame timing includes render/presentation; capped FPS and software/virtual adapters must be identified."}
 	var dir:String=ProjectSettings.globalize_path("user://benchmarks")
 	DirAccess.make_dir_recursive_absolute(dir)
 	var path:String=output_path if output_path!="" else dir+"/last.json"

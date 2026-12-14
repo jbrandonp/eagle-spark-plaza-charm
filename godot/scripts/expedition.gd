@@ -75,7 +75,10 @@ func _ready()->void:
 	add_child(audio)
 	vfx=preload("res://scripts/impact_vfx.gd").new();add_child(vfx)
 	presentation=Presentation.load_options()
-	if OS.get_cmdline_user_args().has("--benchmark"):presentation=Presentation.DEFAULTS.duplicate()
+	if OS.get_cmdline_user_args().has("--benchmark"):
+		presentation=Presentation.DEFAULTS.duplicate()
+		for arg in OS.get_cmdline_user_args():
+			if arg.begins_with("--benchmark-quality="):presentation["quality"]=clampi(int(arg.trim_prefix("--benchmark-quality=")),0,2)
 	apply_presentation()
 	var env:=WorldEnvironment.new()
 	var setting:=Environment.new()
@@ -186,6 +189,10 @@ func _ready()->void:
 	update_visuals()
 	var args:=OS.get_cmdline_user_args()
 	if args.has("--benchmark") or args.has("--smoke-expedition"):
+		if args.has("--benchmark"):
+			for arg in args:
+				if arg.begins_with("--benchmark-tier="):
+					sim.load_extension();sim.challenge_tier=clampi(int(arg.trim_prefix("--benchmark-tier=")),1,20);sim.load_floor(8);rebuild_floor()
 		benchmark_driver=preload("res://scripts/benchmark_driver.gd").new();add_child(benchmark_driver)
 
 func apply_presentation()->void:
@@ -562,6 +569,7 @@ func _physics_process(delta:float)->void:
 	visual_dt=delta
 	if benchmark_driver!=null:
 		benchmark_driver.step(sim,delta)
+		if visual_floor!=sim.floor_index:rebuild_floor()
 		vfx.observe(sim,delta)
 		update_visuals()
 		camera_follow(delta)
