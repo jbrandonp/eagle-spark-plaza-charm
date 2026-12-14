@@ -211,7 +211,13 @@ func bag_button(parent:Node,text:String,callback:Callable)->void:
 func refresh_bag()->void:
 	for child in bag_list.get_children():
 		bag_list.remove_child(child);child.queue_free()
-	bag_label("Or protégé %d | Or porté %d | Attributs %d"%[sim.protected_gold,sim.gold,sim.attribute_points])
+	bag_label("Or protégé %d | Or porté %d | Attributs %d | Essence %d"%[sim.protected_gold,sim.gold,sim.attribute_points,sim.essence])
+	bag_label("Forge et voie avancée : près de l’entrée. Niveau 7, trois rangs dans la branche, 80 or.")
+	var spec_row:=HBoxContainer.new()
+	bag_list.add_child(spec_row)
+	for spec in sim.crafting["specializations"]:
+		if spec["classId"]==sim.class_id:bag_button(spec_row,str(spec["name"]),choose_path.bind(spec["id"]))
+	bag_label("Voie active : "+str(sim.specialization_def().get("name","Aucune")))
 	var attrs:=HBoxContainer.new()
 	bag_list.add_child(attrs)
 	for key in ["str","dex","int","vit","nrg"]:bag_button(attrs,"%s %d +"%[key,sim.gear["attrs"][key]],allocate_stat.bind(key))
@@ -234,6 +240,10 @@ func refresh_bag()->void:
 		row.add_child(label)
 		bag_button(row,"Équiper",bag_equip.bind(i))
 		bag_button(row,"Vendre",bag_sell.bind(i))
+		if int(it["rarity"])<4:
+			bag_button(row,"Recycler",bag_salvage.bind(i))
+			if int(it["rarity"])<2:bag_button(row,"Promouvoir",bag_forge.bind(i,"promote"))
+			if int(it["rarity"])>0:bag_button(row,"Enchanter 1",bag_forge.bind(i,"enchant"))
 
 func describe_item(it:Dictionary)->String:
 	var result:String=str(it["name"])
@@ -242,6 +252,12 @@ func describe_item(it:Dictionary)->String:
 		result+=" | %s +%d"%[a["name"],roll["value"]]
 	return result
 
+func choose_path(id:String)->void:
+	sim.choose_specialization(id);refresh_bag()
+func bag_salvage(index:int)->void:
+	sim.salvage(index);refresh_bag()
+func bag_forge(index:int,operation:String)->void:
+	sim.forge_item(index,operation);refresh_bag()
 func bag_equip(index:int)->void:
 	sim.equip_item(index);refresh_bag()
 func bag_sell(index:int)->void:

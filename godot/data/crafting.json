@@ -1,0 +1,128 @@
+{
+  "version": 1,
+  "salvage": [
+    1,
+    3,
+    7,
+    12,
+    0
+  ],
+  "enchant": {
+    "gold": 25,
+    "essence": 5
+  },
+  "promote": {
+    "gold": 65,
+    "essence": 12
+  },
+  "specializations": [
+    {
+      "classId": "ashen",
+      "tree": "Entaille",
+      "id": "bourreau",
+      "name": "Bourreau",
+      "condition": "physical",
+      "damage": 0.15,
+      "armor": 0,
+      "ias": 0,
+      "unlock": 7,
+      "price": 80
+    },
+    {
+      "classId": "ashen",
+      "tree": "Rempart",
+      "id": "sentinelle",
+      "name": "Sentinelle",
+      "condition": "",
+      "damage": 0,
+      "armor": 30,
+      "ias": 0,
+      "unlock": 7,
+      "price": 80
+    },
+    {
+      "classId": "ashen",
+      "tree": "Cri",
+      "id": "heraut",
+      "name": "Héraut",
+      "condition": "",
+      "damage": 0.08,
+      "armor": 0,
+      "ias": 0.1,
+      "unlock": 7,
+      "price": 80
+    },
+    {
+      "classId": "lector",
+      "tree": "Sceau",
+      "id": "incendiaire",
+      "name": "Incendiaire",
+      "condition": "fire",
+      "damage": 0.18,
+      "armor": 0,
+      "ias": 0,
+      "unlock": 7,
+      "price": 80
+    },
+    {
+      "classId": "lector",
+      "tree": "Ruine",
+      "id": "architecte",
+      "name": "Architecte de ruine",
+      "condition": "zone",
+      "damage": 0.2,
+      "armor": 0,
+      "ias": 0,
+      "unlock": 7,
+      "price": 80
+    },
+    {
+      "classId": "lector",
+      "tree": "Maléfice",
+      "id": "anatheme",
+      "name": "Anathème",
+      "condition": "shadow",
+      "damage": 0.18,
+      "armor": 0,
+      "ias": 0,
+      "unlock": 7,
+      "price": 80
+    },
+    {
+      "classId": "nightwire",
+      "tree": "Lame",
+      "id": "duelliste",
+      "name": "Duelliste",
+      "condition": "physical",
+      "damage": 0.13,
+      "armor": 0,
+      "ias": 0.04,
+      "unlock": 7,
+      "price": 80
+    },
+    {
+      "classId": "nightwire",
+      "tree": "Trait",
+      "id": "aiguille",
+      "name": "Aiguille",
+      "condition": "projectile",
+      "damage": 0.17,
+      "armor": 0,
+      "ias": 0,
+      "unlock": 7,
+      "price": 80
+    },
+    {
+      "classId": "nightwire",
+      "tree": "Alchimie",
+      "id": "distillateur",
+      "name": "Distillateur",
+      "condition": "poison",
+      "damage": 0.22,
+      "armor": 0,
+      "ias": 0,
+      "unlock": 7,
+      "price": 80
+    }
+  ]
+}

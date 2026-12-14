@@ -150,5 +150,22 @@ func _initialize() -> void:
 			if not s["tags"].is_empty() and not s["tags"].any(func(tag:String)->bool:return combat_run.gear["tags"].has(tag)):continue
 			combat_run.cast(slot==0,combat_run.pos+Vector2(1,0))
 			check(combat_run.skill_cds.has(s["id"]),"cast "+str(s["id"]))
+	var forge:=Expedition.new(campaign,balance,design,classes,floors,"ashen",22)
+	forge.gold=500;forge.essence=30
+	forge.inventory.append(Expedition.Catalog.make_item(catalog,item_rng,0,5))
+	var base_id:String=forge.inventory[0]["baseId"]
+	check(forge.forge_item(0,"promote") and forge.inventory[0]["baseId"]==base_id and forge.inventory[0]["rarity"]==1,"promotion retains base")
+	check(forge.forge_item(0,"enchant") and Expedition.Catalog.valid_item(catalog,forge.inventory[0]),"enchant valid")
+	check(forge.salvage(0) and forge.inventory.is_empty(),"salvage consumes item")
+	forge.inventory.append(Expedition.Catalog.make_item(catalog,item_rng,4,7))
+	check(not forge.salvage(0) and not forge.forge_item(0,"promote"),"unique protected")
+	forge.level=7;forge.ranks["ashen_cleave"]=3
+	check(forge.choose_specialization("bourreau") and forge.specialization_multiplier("physical","arc")>1.0,"specialization applies")
+	check(not forge.choose_specialization("incendiaire"),"foreign specialization rejected")
+	var old_hp:float=forge.hp
+	forge.shrine_kind="blood";forge.shrine_pos=forge.pos
+	check(forge.use_shrine() and is_equal_approx(forge.hp,maxf(1.0,old_hp*0.8)),"blood current hp parity")
+	var restored_forge:=Expedition.new(campaign,balance,design,classes,floors,"ashen",22)
+	check(restored_forge.restore(JSON.parse_string(JSON.stringify(forge.snapshot()))) and restored_forge.specialization=="bourreau" and restored_forge.essence==forge.essence,"forge persisted")
 	print("Godot foundation checks; failures: ", failures)
 	quit(1 if failures else 0)

@@ -38,16 +38,22 @@ static func make_item(c:Dictionary,rng:RandomNumberGenerator,rarity:int,ilvl:int
 static func valid_item(c:Dictionary,it:Variant)->bool:
 	if not it is Dictionary or not it.get("baseId") is String or by_id(c["bases"],it["baseId"]).is_empty():return false
 	if not it.get("rarity") is float and not it.get("rarity") is int:return false
-	if int(it["rarity"])<0 or int(it["rarity"])>4 or not it.get("affixes") is Array or it["affixes"].size()>4:return false
+	if int(it["rarity"])<0 or int(it["rarity"])>4 or float(it["rarity"])!=int(it["rarity"]) or not it.get("affixes") is Array or it["affixes"].size()>4:return false
+	var ilvl:Variant=it.get("ilvl")
+	if not (ilvl is float or ilvl is int) or not is_finite(float(ilvl)) or float(ilvl)!=int(ilvl) or int(ilvl)<1 or int(ilvl)>100:return false
+	var rarity:int=int(it["rarity"])
+	var n:int=it["affixes"].size()
+	if (rarity in [0,4] and n!=0) or (rarity==1 and n not in [1,2]) or (rarity==2 and n not in [3,4]) or (rarity==3 and n!=4):return false
 	var families:Array=[]
 	for roll in it["affixes"]:
 		if not roll is Dictionary or not roll.get("id") is String:return false
 		var a:=by_id(c["affixes"],roll["id"])
 		if a.is_empty() or families.has(a["family"]):return false
 		var v:Variant=roll.get("value")
-		if not (v is int or v is float) or not is_finite(float(v)) or float(v)<float(a["tiers"][0][0]) or float(v)>float(a["tiers"].back()[1]):return false
+		if not (v is int or v is float) or not is_finite(float(v)) or float(v)!=int(v) or float(v)<float(a["tiers"][0][0]) or float(v)>float(a["tiers"].back()[1]):return false
 		families.append(a["family"])
 	var unique_id:String=str(it.get("uniqueId",""))
+	if rarity==4 and unique_id=="":return false
 	if unique_id!="":
 		var u:=by_id(c["uniques"],unique_id)
 		if u.is_empty() or u["baseId"]!=it["baseId"] or int(it["rarity"])!=4:return false
@@ -55,7 +61,7 @@ static func valid_item(c:Dictionary,it:Variant)->bool:
 
 static func derive(c:Dictionary,cls:Dictionary,equipment:Dictionary)->Dictionary:
 	var attrs:Dictionary=cls["attrs"].duplicate()
-	var out:Dictionary={"hp":0.0,"mana":0.0,"armor":0.0,"move":0.0,"ias":0.0,"crit":0.0,"mf":0.0,"thorns":0.0,"firePct":0.0,"flat":{},"res":{},"tags":["unarmed"],"range":1.4,"aps":1.3,"damage":3.0,"uniques":[],"active":[]}
+	var out:Dictionary={"hp":0.0,"mana":0.0,"armor":0.0,"move":0.0,"ias":0.0,"crit":0.0,"mf":0.0,"thorns":0.0,"firePct":0.0,"flat":{},"res":{},"tags":["unarmed"],"range":1.4,"aps":1.3,"damage":3.0,"dmin":2.0,"dmax":4.0,"uniques":[],"active":[]}
 	var pending:Array=SLOTS.filter(func(s:String)->bool:return equipment.has(s))
 	var progress:bool=true
 	while progress:
@@ -80,6 +86,7 @@ static func derive(c:Dictionary,cls:Dictionary,equipment:Dictionary)->Dictionary
 			out["tags"]=b["tags"]
 			out["range"]=b["range"]
 			out["aps"]=b["aps"]
+			out["dmin"]=float(b["dmg"][0]);out["dmax"]=float(b["dmg"][1])
 			out["damage"]=(float(b["dmg"][0])+float(b["dmg"][1]))/2.0
 		if str(it.get("uniqueId",""))!="":out["uniques"].append(it["uniqueId"])
 		for r in it["affixes"]:
@@ -93,3 +100,26 @@ static func derive(c:Dictionary,cls:Dictionary,equipment:Dictionary)->Dictionary
 				"armor","hp","mana","mf","thorns":out[a["stat"]]+=v
 	out["attrs"]=attrs
 	return out
+
+# Upgrade preserves the base; legendary artifacts cannot be destroyed or rerolled.
+static func promote(c:Dictionary,rng:RandomNumberGenerator,it:Dictionary)->Dictionary:
+	if not valid_item(c,it) or int(it["rarity"])>1:return {}
+	var result:Dictionary=it.duplicate(true)
+	var target:int=int(it["rarity"])+1
+	var rolled:=make_item(c,rng,target,int(it["ilvl"]))
+	result["rarity"]=target
+	result["affixes"]=rolled["affixes"]
+	return result
+
+static func enchant(c:Dictionary,rng:RandomNumberGenerator,it:Dictionary,index:int)->Dictionary:
+	if not valid_item(c,it) or int(it["rarity"]) not in [1,2,3] or index<0 or index>=it["affixes"].size():return {}
+	var result:Dictionary=it.duplicate(true)
+	var families:Array=[]
+	for i in range(it["affixes"].size()):
+		if i!=index:families.append(by_id(c["affixes"],it["affixes"][i]["id"])["family"])
+	var pool:Array=c["affixes"].filter(func(a:Dictionary)->bool:return not families.has(a["family"]))
+	var chosen:Dictionary=pool[rng.randi_range(0,pool.size()-1)]
+	var tier:int=mini(chosen["tiers"].size()-1,(0 if int(it["ilvl"])<6 else 1)+(1 if int(it["rarity"])==3 else 0))
+	var bounds:Array=chosen["tiers"][tier]
+	result["affixes"][index]={"id":chosen["id"],"value":rng.randi_range(int(bounds[0]),int(bounds[1]))}
+	return result
