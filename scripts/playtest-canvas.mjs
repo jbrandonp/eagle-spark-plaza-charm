@@ -15,14 +15,17 @@ const distance=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z)
 const visible=(w,a)=>P.lineOfSight(w.tiles,w.mapW,w.mapH,P.tileAt(w.player.x,w.player.z),P.tileAt(a.x,a.z))
 const aim=(w,p)=>{w.aimX=p.x;w.aimZ=p.z}
 const click=(w,p)=>{aim(w,p);W.clickAt(w,0)}
-const score=(w,d)=>d.maxHp*(buildIndex<0?.45:.85)+d.armor*(buildIndex<0?.55:1.15)+d.maxMana*.14+d.ar*.12+(d.dmin+d.dmax)*d.aps*1.6+d.thorns*3+d.crit*20+Object.values(d.flat).reduce((a,b)=>a+b,0)*2+Object.values(d.res).reduce((a,b)=>a+b,0)*(buildIndex<0?25:60)+d.move*5+d.uniques.length*7
+const supply=w=>buildIndex>=0||w.classId==="nightwire"
+const refine=w=>w.classId==="lector"&&buildIndex===2||w.classId==="vigile"&&buildIndex===0||w.classId==="nightwire"&&(buildIndex<=1)
+const score=(w,d)=>d.maxHp*(supply(w)?.85:.45)+d.armor*(supply(w)?1.15:.55)+d.maxMana*.14+d.ar*.12+(d.dmin+d.dmax)*d.aps*1.6+d.thorns*3+d.crit*20+Object.values(d.flat).reduce((a,b)=>a+b,0)*2+Object.values(d.res).reduce((a,b)=>a+b,0)*(supply(w)?60:25)+d.move*5+d.uniques.length*7
 function build(w){
  const p=w.player
- while(p.unspent>0){const phase=p.unspent%5;W.spendAttr(w,phase<(buildIndex<0?2:3)?"vit":phase===(buildIndex<0?2:3)?"dex":w.classId==="lector"?"int":"str")}
+ while(p.unspent>0){const phase=p.unspent%5;const durable=supply(w)?3:2;W.spendAttr(w,phase<durable?"vit":phase===durable||w.classId==="nightwire"&&refine(w)?"dex":w.classId==="lector"||w.classId==="vigile"&&buildIndex===0?"int":"str")}
  const primary=D.CLASSES[w.classId].primary,secondary=D.CLASSES[w.classId].secondary
  const chosen=buildIndex>=0?N.NATIVE_CRAFT.specializations.filter(s=>s.classId===w.classId)[buildIndex]:N.NATIVE_CRAFT.specializations.find(s=>s.classId===w.classId&&s.tree===D.SKILL_MAP[primary].tree)
  const tree=buildIndex>=0?D.SKILLS.filter(s=>s.classId===w.classId&&s.tree===chosen?.tree):[]
- const priorities=buildIndex<0?[primary,secondary,...D.SKILLS.filter(s=>s.classId===w.classId).map(s=>s.id)]:[...tree.filter(s=>s.passive).map(s=>s.id),...tree.filter(s=>s.delivery!=="self").map(s=>s.id),...tree.map(s=>s.id),primary,secondary,...D.SKILLS.filter(s=>s.classId===w.classId).map(s=>s.id)]
+ const preferred=w.classId==="lector"&&buildIndex===2?["lector_erase","lector_mark","lector_bolt"]:w.classId==="vigile"&&buildIndex===0?["vigile_rebuke","vigile_lantern","vigile_aegis"]:[]
+ const priorities=buildIndex<0?[primary,secondary,...D.SKILLS.filter(s=>s.classId===w.classId).map(s=>s.id)]:[...preferred,...tree.filter(s=>s.passive).map(s=>s.id),...tree.filter(s=>s.delivery!=="self").map(s=>s.id),...tree.map(s=>s.id),primary,secondary,...D.SKILLS.filter(s=>s.classId===w.classId).map(s=>s.id)]
  while(p.skillPoints>0){let prior=p.skillPoints;for(const id of priorities){W.spendSkill(w,id);if(p.skillPoints<prior)break}if(p.skillPoints===prior)break}
  for(let i=0;i<p.inv.length;i++){
   const item=p.inv[i];if(!item)continue;const base=D.BASE_MAP[item.baseId];if(!base)continue
@@ -36,10 +39,12 @@ function build(w){
   const fallback=[D.SKILL_MAP[primary],D.SKILL_MAP[secondary]].filter(s=>s&&!s.passive&&(!s.tags.length||s.tags.some(t=>d.tags.includes(t))))
   const first=attacks[0]??fallback.find(s=>s.delivery!=="self")??active[0];const second=[...support,...attacks.slice(1),...fallback].find(s=>s.id!==first?.id)
   if(first)W.setBar(w,first.id,"primary");if(second)W.setBar(w,second.id,"secondary")
+  if(w.classId==="lector"&&buildIndex===2&&p.ranks.lector_erase>0&&p.ranks.lector_mark>0){W.setBar(w,"lector_mark","primary");W.setBar(w,"lector_erase","secondary")}
+  if(w.classId==="vigile"&&buildIndex===0&&p.ranks.vigile_lantern>0){W.setBar(w,"vigile_lantern","primary");if(p.ranks.vigile_aegis>0)W.setBar(w,"vigile_aegis","secondary");else W.setBar(w,"vigile_rebuke","secondary")}
  }
- if(buildIndex>=0&&!w.specialization&&chosen&&R.atForge(w))R.chooseSpecialization(w,chosen.id)
- if(buildIndex>=0&&!w.town&&R.atForge(w)&&!w.floorContract)R.chooseContract(w,"hunter")
- if(buildIndex>=0&&R.atForge(w)){
+ if(supply(w)&&!w.specialization&&chosen&&R.atForge(w))R.chooseSpecialization(w,chosen.id)
+ if(supply(w)&&!w.town&&R.atForge(w)&&!w.floorContract)R.chooseContract(w,"hunter")
+ if(supply(w)&&R.atForge(w)){
   // Use existing economic rules, never inject items or currency.
   for(let i=0;i<p.inv.length;i++){
    const it=p.inv[i];if(!it||!D.BASE_MAP[it.baseId])continue
@@ -94,7 +99,7 @@ function danger(w){
 }
 function castable(w,id,target){
  const s=D.SKILL_MAP[id],p=w.player
- if(!s||s.passive||p.swing||p.mana<s.mana||p.stamina<s.stamina+(buildIndex>=0?25:12)||(p.cds[id]??0)>0||w.dodgeRecovery>0)return false
+ if(!s||s.passive||p.swing||p.mana<s.mana||p.stamina<s.stamina+(supply(w)?25:12)||(p.cds[id]??0)>0||w.dodgeRecovery>0)return false
  if(s.delivery==="self"){if(s.consumePotion)return p.hp<W.derive(w).maxHp*.6&&p.potions.includes("hp");if(s.stealth)return p.hp<W.derive(w).maxHp*.55&&p.stealth<=0&&distance(p,target)<3;return !!target&&distance(p,target)<4}
  if(!target||!visible(w,target))return false
  const reach=s.delivery==="projectile"?Math.min(s.range||8,s.speed*s.lifetime):s.delivery==="nova"?s.radius:s.range
@@ -131,7 +136,7 @@ function attempt(cls,seed){
   }
   const p=w.player,d=W.derive(w)
   minHp=Math.min(minHp,p.hp/d.maxHp)
-  if(w.player.hp<d.maxHp*.55){const i=w.player.potions.indexOf("hp");if(i>=0)W.usePotion(w,i)}
+  if(w.player.hp<d.maxHp*(refine(w)?.68:.55)){const i=w.player.potions.indexOf("hp");if(i>=0)W.usePotion(w,i)}
   if(w.player.mana<d.maxMana*.3){const i=w.player.potions.indexOf("mana");if(i>=0)W.usePotion(w,i)}
   const threat=danger(w)
   if(threat&&p.stamina>=25&&w.dodgeRecovery<=0&&(!p.swing||p.swing.hit||p.hp<d.maxHp*.45)){w.joyX=(threat.x-threat.z)/Math.SQRT2;w.joyY=-(threat.x+threat.z)/Math.SQRT2;w.edge.add("Space");W.step(w,dt);w.joyX=0;w.joyY=0;continue}
@@ -144,7 +149,8 @@ function attempt(cls,seed){
   if(enemy&&!enemy.dead){
    aim(w,enemy)
    const id=p.bar.primary,id2=p.bar.secondary
-   if(castable(w,id,enemy))W.requestSkill(w,"primary")
+   if(refine(w)&&D.SKILL_MAP[id2]?.delivery==="self"&&castable(w,id2,enemy)&&!p.statuses.some(s=>s.id===D.SKILL_MAP[id2].buff?.id&&s.left>1))W.requestSkill(w,"secondary")
+   else if(castable(w,id,enemy))W.requestSkill(w,"primary")
    else if(castable(w,id2,enemy))W.requestSkill(w,"secondary")
    if(ticks%10===0||w.targetId!==enemy.id)W.clickAt(w,0)
   }else{
@@ -152,7 +158,7 @@ function attempt(cls,seed){
     const drops=w.drops.filter(dr=>dr.gold>0||dr.item&&(dr.item.baseId.startsWith("potion")?p.potions.includes(null):p.inv.includes(null)))
     const targets=[...drops,...w.chests.filter(c=>!c.opened)].filter(x=>!ignored.has(x))
     const last=w.challengeTier>0?8:w.campaignLength
-    const exit=buildIndex>=0&&w.objectiveDead&&w.floorIndex<last?w.gate:w.stairs
+    const exit=supply(w)&&w.objectiveDead&&w.floorIndex<last?w.gate:w.stairs
     destination=nearest(w,targets)??exit
    }
    if(destination===lootTarget)lootTicks++;else{lootTarget=destination;lootTicks=0}
