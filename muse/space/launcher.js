@@ -10,12 +10,30 @@
  let busy=false,engine=null,watchdog=null,resize=null,lastProgress=0;
  const setProgress=(value,total,message)=>{lastProgress=Date.now();$("message").textContent=message;if(total>0){$("progress").max=total;$("progress").value=value}else $("progress").removeAttribute("value")};
  const digest=async data=>Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",data)),b=>b.toString(16).padStart(2,"0")).join("");
+ // Inactivity timeout, not a deadline on a slow but progressing download.
  const fetchPart=async part=>{
-  const ctrl=new AbortController(),timer=setTimeout(()=>ctrl.abort(),45000);
-  try{const response=await realFetch(url(part.path),{signal:ctrl.signal,credentials:"same-origin"});if(!response.ok)throw Error("Ressource indisponible : "+part.path);
-   const length=response.headers.get("content-length");if(length&&!response.headers.get("content-encoding")&&Number(length)!==part.bytes)throw Error("Taille inattendue : "+part.path);
-   const buffer=await response.arrayBuffer();if(buffer.byteLength!==part.bytes||await digest(buffer)!==part.sha256)throw Error("Intégrité incorrecte : "+part.path);return new Uint8Array(buffer);
-  }finally{clearTimeout(timer)}
+  for(let attempt=0;attempt<2;attempt++){
+   const ctrl=new AbortController();let timer;
+   const renew=()=>{clearTimeout(timer);timer=setTimeout(()=>ctrl.abort(),120000);lastProgress=Date.now()};
+   try{
+    renew();const response=await realFetch(url(part.path),{signal:ctrl.signal,credentials:"same-origin",cache:attempt?"reload":"default"});
+    if(!response.ok)throw Error("Ressource indisponible : "+part.path);
+    const length=response.headers.get("content-length");if(length&&!response.headers.get("content-encoding")&&Number(length)!==part.bytes)throw Error("Taille inattendue : "+part.path);
+    let bytes;
+    if(response.body?.getReader){
+     bytes=new Uint8Array(part.bytes);const reader=response.body.getReader();let offset=0;
+     try{for(;;){const {done,value}=await reader.read();if(done)break;renew();if(offset+value.length>bytes.length)throw Error("Taille inattendue : "+part.path);bytes.set(value,offset);offset+=value.length;
+      setProgress(offset,bytes.length,"Vérification : "+part.path.split("/").pop()+" · "+(offset/1e6).toFixed(1)+" / "+(bytes.length/1e6).toFixed(1)+" Mo")}
+      if(offset!==bytes.length)throw Error("Taille inattendue : "+part.path);
+     }finally{await reader.cancel().catch(()=>{});reader.releaseLock()}
+    }else bytes=new Uint8Array(await response.arrayBuffer());
+    if(bytes.byteLength!==part.bytes||await digest(bytes)!==part.sha256)throw Error("Intégrité incorrecte : "+part.path);
+    return bytes;
+   }catch(error){
+    if(attempt||!(error instanceof TypeError||error?.name==="AbortError"))throw error;
+    setProgress(0,0,"Connexion interrompue, nouvelle tentative…");
+   }finally{clearTimeout(timer)}
+  }
  };
  async function assemble(){
   if(!secure)throw Error("Contexte sécurisé HTTPS requis pour vérifier le moteur.");
@@ -32,13 +50,18 @@
  function style(path){return new Promise((resolve,reject)=>{const s=document.createElement("link");s.rel="stylesheet";s.href=url(path);s.onload=resolve;s.onerror=()=>reject(Error("Impossible de charger "+path));document.head.append(s)})}
  function setup(mode){
   busy=true;$("launcher").hidden=true;$("loading").hidden=false;$("game").hidden=false;$("mode").textContent=mode;$("retry").hidden=true;$("fallback").hidden=true;
-  setProgress(0,0,"Préparation…");watchdog=setInterval(()=>{if(Date.now()-lastProgress>60000){$("message").textContent="Chargement sans progression depuis une minute. Tu peux revenir au lanceur."; $("retry").hidden=false;$("fallback").hidden=false}},2000);
+  setProgress(0,0,"Préparation…");watchdog=setInterval(()=>{if(Date.now()-lastProgress>120000){$("message").textContent="Chargement sans progression depuis deux minutes. Tu peux revenir au lanceur."; $("retry").hidden=false;$("fallback").hidden=false}},2000);
  }
  function success(){clearInterval(watchdog);$("loading").hidden=true;busy=false}
  function failure(error){clearInterval(watchdog);$("message").textContent=error instanceof Error?error.message:String(error);$("retry").hidden=false;$("fallback").hidden=false;busy=false}
  function back(){location.reload()}
  $("retry").onclick=back;$("fallback").onclick=back;
- $("leave").onclick=()=>{if(confirm("As-tu sauvegardé ton expédition ? Le retour recharge la page."))back()};
+ let armedUntil=0,leaveTimer=null;
+ $("leave").onclick=()=>{
+  if(Date.now()<armedUntil){back();return}
+  armedUntil=Date.now()+4000;$("leave").textContent="Sauvegardé ? Cliquer encore";$("leave").setAttribute("aria-label","Sauvegardé ? Cliquer encore pour revenir");
+  clearTimeout(leaveTimer);leaveTimer=setTimeout(()=>{armedUntil=0;$("leave").textContent="Retour au lanceur";$("leave").removeAttribute("aria-label")},4000)
+ };
  $("full").onclick=async()=>{
   if(busy)return;setup("Campagne 3D");$("canvas").hidden=false;
   try{

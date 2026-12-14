@@ -119,6 +119,7 @@ export function AbyssGame() {
   const [ready,setReady]=useState(false)
   const [transferText,setTransferText]=useState("")
   const [transferNote,setTransferNote]=useState("")
+  const [pendingCheckpoint,setPendingCheckpoint]=useState<SaveBlob|null>(null)
   const [, bump] = useState(0)
   const joy = useRef({ x: 0, y: 0, id: -1 })
 
@@ -304,21 +305,21 @@ export function AbyssGame() {
       />
 
       {screen === "title" && (
-        <section className="absolute inset-0 flex flex-col overflow-y-auto bg-bg">
-          <div className="mx-auto flex w-full max-w-3xl flex-1 flex-col justify-start gap-4 px-5 py-5 sm:justify-end sm:gap-6 sm:pb-8">
+        <section className="sota-title absolute inset-0 flex flex-col overflow-y-auto bg-bg">
+          <div className="sota-title-content mx-auto flex w-full max-w-3xl flex-1 flex-col justify-start gap-4 px-5 py-5 sm:justify-end sm:gap-6 sm:pb-8">
             <p className="font-display text-gold text-lg tracking-wide">Descente de Veyre</p>
             <h1 className="font-display text-5xl leading-none sm:text-7xl">Ombres de l’Abîme</h1>
             <p className="max-w-xl text-muted">
               Dix étages sous le cimetière. Les coups se lisent au sol. Le butin change la main. La graine se partage.
             </p>
-            <div className="grid gap-3 sm:grid-cols-2">
+            <div className="sota-class-grid grid gap-3 sm:grid-cols-2">
               {(Object.keys(CLASSES) as ClassId[]).map((id) => {
                 const c = CLASSES[id]
                 const on = klass === id
                 return (
                   <button
                     key={id}
-                    className={`btn text-left ${on ? "btn-blood" : ""}`}
+                    aria-pressed={on} className={`btn text-left ${on ? "btn-blood" : ""}`}
                     disabled={!ready}
                     onClick={() => setKlass(id)}
                   >
@@ -332,6 +333,7 @@ export function AbyssGame() {
             <label className="flex items-center gap-3 text-muted">
               Graine
               <input
+                aria-label="Graine de l’expédition"
                 className="btn w-28 bg-surface"
                 value={seedText}
                 inputMode="numeric"
@@ -341,7 +343,7 @@ export function AbyssGame() {
                 Au hasard
               </button>
             </label>
-            <div className="flex flex-wrap gap-3">
+            <div className="sota-title-actions flex flex-wrap gap-3">
               <button className="btn btn-blood" disabled={!ready} onClick={begin}>
                 Descendre
               </button>
@@ -356,7 +358,7 @@ export function AbyssGame() {
                 Reprendre
               </button>
             </div>
-            <details className="text-sm text-muted"><summary>Importer une sauvegarde</summary><textarea aria-label="Code de sauvegarde" className="btn mt-2 w-full" rows={3} value={transferText} onChange={e=>setTransferText(e.target.value)}/><button className="btn mt-2" onClick={async()=>{const s=decodeSave(transferText);if(s){start(s.classId,s.seed,s);setTransferNote("");return}const w=await importCheckpoint(transferText);if(!w){setTransferNote("Code invalide.");return}if(!confirm("Point de reprise 2D/3D : le donjon est recréé, les points d’attributs sont à répartir, les fioles sont adaptées. Importer ?"))return;start(w.classId,w.seed,toSave(w));setTransferNote("")}}>Importer et jouer</button><p role="status">{transferNote}</p></details>
+            <details className="text-sm text-muted"><summary>Importer une sauvegarde</summary><textarea aria-label="Code de sauvegarde" className="btn mt-2 w-full" rows={3} value={transferText} onChange={e=>{setTransferText(e.target.value);setPendingCheckpoint(null);setTransferNote("")}}/><button className="btn mt-2" onClick={async()=>{const s=decodeSave(transferText);if(s){start(s.classId,s.seed,s);setTransferNote("");return}const w=await importCheckpoint(transferText);if(!w){setTransferNote("Code invalide.");return}setPendingCheckpoint(toSave(w));setTransferNote("Point de reprise 2D/3D : le donjon est recréé, les points d’attributs sont à répartir, les fioles sont adaptées.")}}>Importer et jouer</button><p role="status">{transferNote}</p>{pendingCheckpoint&&<div className="flex flex-wrap gap-2"><button className="btn btn-gold" onClick={()=>{const s=pendingCheckpoint;setPendingCheckpoint(null);setTransferNote("");start(s.classId,s.seed,s)}}>Confirmer le point de reprise</button><button className="btn" onClick={()=>{setPendingCheckpoint(null);setTransferNote("")}}>Annuler</button></div>}</details>
             <p className="text-sm text-muted">
               ZQSD ou WASD selon le clavier. Clic gauche pour marcher ou frapper. Clic droit : sort. Espace : esquive. E : second sort. F : parler, coffre, escalier.
             </p>

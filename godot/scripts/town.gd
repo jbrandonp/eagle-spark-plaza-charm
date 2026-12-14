@@ -62,11 +62,11 @@ func _ready() -> void:
 	camera_offset = camera.basis.z * float(c["distance"])
 	camera.position = player.position + camera_offset
 	camera.make_current()
-	for p in [Vector3(-6, 0.5, -4), Vector3(4, 0.5, -6), Vector3(6, 0.5, 5)]:
-		var marker := StaticBody3D.new()
-		add_child(marker)
-		marker.position = p
-		_add_box(marker, Vector3(1, 1, 1), Color("#585158"))
+	for p in [Vector3(-6, 0, -4), Vector3(4, 0, -6), Vector3(6, 0, 5)]:
+		for piece in [[0.15,Vector3(1.7,0.3,1.7),Color("#49404b")],[0.95,Vector3(0.95,1.3,0.95),Color("#514941")],[1.68,Vector3(1.35,0.2,1.35),Color("#806748")],[1.88,Vector3(0.45,0.2,0.45),Color("#a78351")]]:
+			var marker:=StaticBody3D.new();add_child(marker);marker.position=p+Vector3(0,float(piece[0]),0)
+			_add_box(marker,piece[1],piece[2])
+		var glow:=OmniLight3D.new();add_child(glow);glow.position=p+Vector3(0,2.1,0);glow.light_color=Color("#efb66f");glow.light_energy=0.8;glow.omni_range=5
 	var ui := CanvasLayer.new()
 	add_child(ui)
 	var panel:=PanelContainer.new();panel.position=Vector2(45,30);panel.custom_minimum_size=Vector2(465,340);ui.add_child(panel)
@@ -106,19 +106,25 @@ func _ready() -> void:
 
 func layout_web_menu()->void:
 	if not is_instance_valid(menu_panel):return
-	WebHost.configure_window(get_window())
-	var size:Vector2=get_viewport().get_visible_rect().size
 	var portrait:bool=get_window().size.y>get_window().size.x
-	menu_panel.custom_minimum_size.x=minf(size.x-32,760 if portrait else 465)
-	menu_panel.position=Vector2((size.x-menu_panel.custom_minimum_size.x)*0.5 if portrait else 30,16)
-	menu_layout.add_theme_constant_override("separation",5 if not portrait else 12)
-	if portrait:
-		menu_panel.position.y=maxf(16,(size.y-menu_panel.get_combined_minimum_size().y)*0.45)
-	if WebHost.touch_available():
-		for node in menu_layout.get_children():
-			if node is Button or node is OptionButton or node is LineEdit:
-				node.custom_minimum_size.y=64 if portrait else 40
-				node.add_theme_font_size_override("font_size",26 if portrait else 18)
+	# Title only: fewer logical pixels make text and hit targets readable on phones.
+	# The expedition restores its own logical viewport on entry.
+	var target:=Vector2i(600,1000) if portrait else Vector2i(1280,720)
+	if get_window().content_scale_size!=target:get_window().content_scale_size=target
+	var size:Vector2=get_viewport().get_visible_rect().size
+	menu_panel.custom_minimum_size=Vector2(minf(size.x-24,580 if portrait else 465),0)
+	menu_panel.position=Vector2((size.x-menu_panel.custom_minimum_size.x)*0.5 if portrait else 30,12)
+	menu_layout.add_theme_constant_override("separation",10 if portrait else 5)
+	for node in menu_layout.get_children():
+		if node is Button or node is OptionButton or node is LineEdit:
+			node.custom_minimum_size.y=68 if portrait else 40 if WebHost.touch_available() else 0
+			node.add_theme_font_size_override("font_size",24 if portrait else 18)
+			node.size_flags_vertical=Control.SIZE_EXPAND_FILL if portrait and node.visible else Control.SIZE_FILL
+		elif node is Label:
+			node.add_theme_font_size_override("font_size",28 if portrait and node==menu_layout.get_child(0) else 21 if portrait else 16)
+			node.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+			node.custom_minimum_size.x=0
+	menu_panel.size=Vector2(menu_panel.custom_minimum_size.x,maxf(0,size.y-24) if portrait else 0)
 
 func select_class(id:String)->void:
 	Game.class_id=StringName(id)

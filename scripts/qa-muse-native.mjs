@@ -53,6 +53,11 @@ try{
    }finally{await c.send("Input.dispatchTouchEvent",{type:"touchEnd",touchPoints:[]});await c.detach()}
    await page.waitForFunction(()=>!window.__sotaNative.held_inputs.right&&!window.__sotaNative.held_inputs.primary,undefined,{timeout:5000})
   }
+  await button(page,context,(await pos(page)).buttons.talents,mobile)
+  await page.waitForFunction(()=>window.__sotaNative.talents_open&&window.__sotaNative.talent_rows>0)
+  await page.screenshot({path:out+"/"+name+"-talents.png"})
+  await button(page,context,(await pos(page)).buttons.talents,mobile)
+  await page.waitForFunction(()=>!window.__sotaNative.talents_open)
   await button(page,context,(await pos(page)).buttons.save,mobile)
   await page.waitForFunction(()=>window.__sotaNative.message.includes("Sauvegarde native écrite"),undefined,{timeout:10000})
   await button(page,context,(await pos(page)).buttons.pause,mobile)

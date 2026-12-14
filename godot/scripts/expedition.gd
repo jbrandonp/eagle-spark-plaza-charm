@@ -173,6 +173,7 @@ func _ready()->void:
 	scroll.custom_minimum_size=Vector2(550,340)
 	skills_panel.add_child(scroll)
 	skill_list=VBoxContainer.new()
+	skill_list.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 	scroll.add_child(skill_list)
 	skills_panel.hide()
 	bag_panel=PanelContainer.new()
@@ -245,7 +246,7 @@ func layout_web_panels()->void:
 	for panel in [skills_panel,bag_panel,journal_panel,settings_panel]:
 		panel.position.y=y
 		panel.position.x=16
-	skills_scroll.custom_minimum_size=Vector2(minf(550,size.x-48),minf(340,available))
+	skills_scroll.custom_minimum_size=Vector2(minf(860 if get_window().size.y>get_window().size.x else 650,size.x-48),minf(560,available))
 	inventory_scroll.custom_minimum_size=Vector2(minf(660,size.x-48),minf(500,available))
 	journal_text.custom_minimum_size=Vector2(minf(740,size.x-48),minf(500,available))
 	map_panel.size=Vector2.ONE*minf(480,minf(size.x-48,available))
@@ -494,25 +495,30 @@ func refresh_skills()->void:
 		skill_list.remove_child(child);child.queue_free()
 	for s in sim.catalog["skills"]:
 		if s["classId"]!=sim.class_id:continue
-		var row:=HBoxContainer.new()
+		var row:=VBoxContainer.new()
+		row.add_theme_constant_override("separation",6)
 		skill_list.add_child(row)
 		var title:=Label.new()
 		title.text="%s / %s (%d/%d) niv.%d"%[s["tree"],s["name"],sim.ranks.get(s["id"],0),s["maxRank"],s["unlock"]]
-		title.custom_minimum_size.x=290
-		title.tooltip_text=s["desc"]
+		title.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+		title.add_theme_font_size_override("font_size",24 if WebHost.touch_available() else 20)
 		row.add_child(title)
+		var description:=Label.new();description.text=s["desc"];description.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;description.add_theme_font_size_override("font_size",20 if WebHost.touch_available() else 16);row.add_child(description)
+		var actions:=HFlowContainer.new();row.add_child(actions)
 		var learn_button:=Button.new()
-		learn_button.text="+"
+		learn_button.text="Apprendre +1"
+		learn_button.custom_minimum_size.y=70 if WebHost.touch_available() else 36
 		learn_button.disabled=sim.level<int(s["unlock"]) or sim.skill_points<=0 or int(sim.ranks.get(s["id"],0))>=int(s["maxRank"])
 		learn_button.pressed.connect(learn_talent.bind(s["id"]))
-		row.add_child(learn_button)
+		actions.add_child(learn_button)
 		if s["passive"]=="": 
 			for slot in range(2):
 				var button:=Button.new()
-				button.text=str(slot+1)
+				button.text="Sort "+str(slot+1)
+				button.custom_minimum_size.y=70 if WebHost.touch_available() else 36
 				button.disabled=int(sim.ranks.get(s["id"],0))<1 or sim.selected_skills[slot]==s["id"] or sim.selected_skills[1-slot]==s["id"]
 				button.pressed.connect(assign_talent.bind(s["id"],slot))
-				row.add_child(button)
+				actions.add_child(button)
 
 func learn_talent(id:String)->void:
 	sim.learn(id)
@@ -728,7 +734,7 @@ func _physics_process(delta:float)->void:
 			var controls:Dictionary={}
 			for key in web_qa_buttons:
 				if web_qa_buttons[key].is_visible_in_tree():controls[key]=WebHost.normalized_center(web_qa_buttons[key])
-			WebHost.qa_report({"scene":"expedition","class":sim.class_id,"floor":sim.floor_index,"position":[sim.pos.x,sim.pos.y],"stamina":sim.stamina,"primary_cd":sim.primary_cd,"dodges":sim.run_dodges,"message":sim.message,"paused":paused_run,"seconds":sim.seconds,"transfer_open":is_instance_valid(transfer),"transfer_length":transfer.editor.text.length() if is_instance_valid(transfer) and is_instance_valid(transfer.editor) else 0,"transfer_close":WebHost.normalized_center(transfer.close_button) if is_instance_valid(transfer) and is_instance_valid(transfer.close_button) else [],"persistent":WebHost.persistent_storage(),"window":[get_window().size.x,get_window().size.y],"held_inputs":{"right":Input.is_action_pressed("move_right"),"primary":Input.is_action_pressed("touch_primary")},"buttons":controls,"touch":touch_controls.qa_positions() if touch_controls!=null else {}})
+			WebHost.qa_report({"scene":"expedition","class":sim.class_id,"floor":sim.floor_index,"position":[sim.pos.x,sim.pos.y],"stamina":sim.stamina,"primary_cd":sim.primary_cd,"dodges":sim.run_dodges,"message":sim.message,"paused":paused_run,"seconds":sim.seconds,"transfer_open":is_instance_valid(transfer),"transfer_length":transfer.editor.text.length() if is_instance_valid(transfer) and is_instance_valid(transfer.editor) else 0,"transfer_close":WebHost.normalized_center(transfer.close_button) if is_instance_valid(transfer) and is_instance_valid(transfer.close_button) else [],"talents_open":skills_panel.visible,"talent_rows":skill_list.get_child_count(),"persistent":WebHost.persistent_storage(),"window":[get_window().size.x,get_window().size.y],"held_inputs":{"right":Input.is_action_pressed("move_right"),"primary":Input.is_action_pressed("touch_primary")},"buttons":controls,"touch":touch_controls.qa_positions() if touch_controls!=null else {}})
 	if benchmark_driver!=null:
 		benchmark_driver.step(sim,delta)
 		if visual_floor!=sim.floor_index:rebuild_floor()

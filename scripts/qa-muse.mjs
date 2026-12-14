@@ -39,6 +39,8 @@ try{
   await context.route("**/*",route=>{const u=route.request().url();if(!u.startsWith(url)&&!u.startsWith("data:")&&!u.startsWith("blob:")){network.push(u);return route.abort()}return route.continue()})
   await open(page)
   await page.screenshot({path:out+"/"+name+"-title.png"})
+  await page.getByLabel("Graine de l’expédition").waitFor()
+  if(name==="portrait"){const b=await page.getByRole("button",{name:"Descendre",exact:true}).boundingBox();assert.ok(b&&b.y+b.height<=viewport.height,"primary action visible without scrolling")}
   for(const name3 of ["Cendrier","Liseuse","Fil-de-nuit","Vigile"])await page.getByRole("button",{name:new RegExp("^"+name3)}).waitFor()
   const selected=name==="portrait"?"vigile":"lector"
   await tap(page,page.getByRole("button",{name:selected==="vigile"?/^Vigile/:/^Liseuse/}),mobile)
@@ -55,6 +57,7 @@ try{
    await tap(page,page.getByRole("button",{name:"Fermer",exact:true}),mobile)
   }
   await tap(page,page.getByRole("button",{name:"Pause",exact:true}),mobile)
+  if(mobile){const cb=await page.getByRole("checkbox").first().boundingBox();assert.ok(cb&&cb.width>=24&&cb.height>=24,"large checkbox")}
   await tap(page,page.getByRole("button",{name:"Sauver",exact:true}),mobile)
   await page.getByText("Exporter la sauvegarde (PC / mobile)",{exact:true}).click()
   await page.getByRole("button",{name:"Générer le code"}).click()

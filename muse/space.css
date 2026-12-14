@@ -28,3 +28,19 @@ html,body,#root{width:100%;height:100%;margin:0;overflow:hidden;overscroll-behav
 .sota-joystick{bottom:42px;width:100px;height:100px}
 .sota-boss{top:54px}
 }
+
+.sota-root input[type=checkbox]{width:24px;height:24px;flex-shrink:0;accent-color:#c49b62}
+.sota-root label:has(input[type=checkbox]){min-height:44px;cursor:pointer}
+.sota-title-actions button,.sota-title summary{min-height:44px}
+.sota-title summary{cursor:pointer;line-height:44px}
+@media (max-width:600px) and (orientation:portrait){
+ .sota-title-content{gap:9px!important;padding:12px!important}
+ .sota-title h1{font-size:clamp(29px,8vw,42px);line-height:1.05}
+ .sota-title-content>p{font-size:12px;line-height:1.3}
+ .sota-class-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+ .sota-class-grid button{padding:9px 7px;min-height:70px}
+ .sota-class-grid button>span:first-child{font-size:19px;line-height:1.1}
+ .sota-class-grid button>span:not(:first-child){font-size:11px;line-height:1.2;margin-top:3px}
+ .sota-title-actions{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+ .sota-title-actions button{width:100%}
+}
