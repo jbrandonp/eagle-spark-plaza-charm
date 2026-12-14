@@ -15,6 +15,7 @@ import {
   xpToNext,
 } from "@/game/data"
 import { describeAffix } from "@/game/loot"
+import { decodeSave, encodeSave } from "@/game/save"
 import { renderWorld } from "@/game/render"
 import {
   abandon,
@@ -64,16 +65,21 @@ function readSave(): SaveBlob | null {
   try {
     const raw = localStorage.getItem(SAVE_KEY)
     if (!raw) return null
-    const data = JSON.parse(raw) as SaveBlob
-    if (data.version !== 1) return null
-    return data
+    return decodeSave(raw)
   } catch {
     return null
   }
 }
 
-function writeSave(w: World) {
-  localStorage.setItem(SAVE_KEY, JSON.stringify(toSave(w)))
+function writeSave(w: World): boolean {
+  if (w.mode === "dead") return false
+  try {
+    localStorage.setItem(SAVE_KEY, encodeSave(toSave(w)))
+    return true
+  } catch {
+    w.log = "Sauvegarde impossible. La partie précédente est conservée."
+    return false
+  }
 }
 
 export function AbyssGame() {
@@ -103,6 +109,9 @@ export function AbyssGame() {
     let last = performance.now()
     let acc = 0
     let ui = 0
+    let saveClock = 0
+    let savedFloor = world.floorIndex
+    let savedLevel = world.player.level
     const frame = (now: number) => {
       const dt = Math.min(0.05, (now - last) / 1000)
       last = now
@@ -112,6 +121,11 @@ export function AbyssGame() {
       while (acc >= 1 / 60) {
         step(world, 1 / 60)
         acc -= 1 / 60
+      }
+      saveClock += dt
+      if (world.mode === "play" && (saveClock >= 20 || savedFloor !== world.floorIndex || savedLevel !== world.player.level)) {
+        if (writeSave(world)) { savedFloor = world.floorIndex; savedLevel = world.player.level }
+        saveClock = 0
       }
       const rect = canvas.getBoundingClientRect()
       const dpr = Math.min(2, window.devicePixelRatio || 1)
@@ -143,6 +157,21 @@ export function AbyssGame() {
       if (down && (e.code === "Space" || e.code.startsWith("Arrow") || e.code === "KeyE" || e.code === "Tab"))
         e.preventDefault()
       if (down) {
+        if (e.code === "F5" || e.code === "F9") {
+          e.preventDefault()
+          if (e.repeat) return
+          if (e.code === "F5") {
+            if (writeSave(world)) world.log = "Sauvegarde écrite."
+          } else {
+            const saved = readSave()
+            if (saved) {
+              Object.assign(world, applySave(saved))
+              world.log = "Sauvegarde chargée."
+            } else world.log = "Sauvegarde illisible ou absente."
+          }
+          bump(n => n + 1)
+          return
+        }
         world.keys.add(e.code)
         world.edge.add(e.code)
         if (e.code === "KeyI" || e.code === "Tab") world.overlay = world.overlay === "inv" ? "none" : "inv"
@@ -188,7 +217,8 @@ export function AbyssGame() {
   }
 
   function begin() {
-    const seed = Math.max(1, Math.floor(Number(seedText) || 1))
+    const n = Number(seedText)
+    const seed = Number.isSafeInteger(n) && n > 0 ? n : 1
     start(klass, seed)
   }
 
@@ -368,8 +398,7 @@ export function AbyssGame() {
                     world={world}
                     onClose={() => close(world, bump)}
                     onSave={() => {
-                      writeSave(world)
-                      world.log = "Sauvegarde écrite."
+                      if (writeSave(world)) world.log = "Sauvegarde écrite."
                       bump((n) => n + 1)
                     }}
                     onAbandon={() => {
@@ -377,7 +406,7 @@ export function AbyssGame() {
                       bump((n) => n + 1)
                     }}
                     onTitle={() => {
-                      writeSave(world)
+                      if (!writeSave(world)) { bump(n => n + 1); return }
                       worldRef.current = null
                       setScreen("title")
                       setHasSave(true)

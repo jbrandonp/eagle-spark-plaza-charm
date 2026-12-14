@@ -1,0 +1,99 @@
+import { AFFIX_MAP, BASE_MAP, CLASSES, MAP, MUTATORS, SKILL_MAP, UNIQUES, ENEMIES } from "./data"
+import type { SaveBlob } from "./world"
+
+const record = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v)
+const finite = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v)
+const integer = (v: unknown, min = 0, max = Number.MAX_SAFE_INTEGER): v is number => finite(v) && Number.isSafeInteger(v) && v >= min && v <= max
+const text = (v: unknown): v is string => typeof v === "string"
+const own = (map: object, key: unknown): key is string => text(key) && Object.hasOwn(map, key)
+const oneOf = (v: unknown, values: readonly unknown[]) => values.includes(v)
+const point = (v: unknown) => record(v) && finite(v.x) && finite(v.z)
+const bool = (v: unknown) => typeof v === "boolean"
+const damageTypes = ["physical", "fire", "cold", "lightning", "poison", "shadow"]
+const numericFields = (v: Record<string, unknown>, keys: string[]) => keys.every(k => finite(v[k]))
+const safeTree = (v: unknown): boolean => {
+  if (v === null || typeof v === "boolean" || typeof v === "string") return true
+  if (typeof v === "number") return finite(v)
+  if (Array.isArray(v)) return v.every(safeTree)
+  return record(v) && Object.keys(v).every(k => !["__proto__", "prototype", "constructor"].includes(k) && safeTree(v[k]))
+}
+function item(v: unknown): boolean {
+  if (v === null) return true
+  return record(v) && text(v.iid) && (own(BASE_MAP, v.baseId) || oneOf(v.baseId, ["potion_hp", "potion_mana"])) &&
+    oneOf(v.rarity, ["normal", "magic", "rare", "epic", "legendary"]) && integer(v.ilvl, 1) &&
+    (v.uniqueId === null || UNIQUES.some(u => u.id === v.uniqueId)) && Array.isArray(v.affixes) &&
+    v.affixes.every(a => record(a) && own(AFFIX_MAP, a.id) && finite(a.value))
+}
+function status(v: unknown): boolean {
+  return record(v) && text(v.id) && oneOf(v.type, damageTypes) &&
+    numericFields(v, ["left","tick","tickAcc","dps","slow","taken","armor","dmg","as","move","stun","fear"])
+}
+const slots = ["weapon","offhand","helm","chest","gloves","boots","amulet","ring","ring2"]
+const playerNumbers = ["x","z","facing","hp","mana","stamina","stamPause","level","xp","unspent","skillPoints","potionCd","dodgeX","dodgeZ","stealth","bell"]
+const playerKeys = [...playerNumbers,"attrs","ranks","bar","equip","inv","stash","potions","cds","statuses","shred"]
+function player(v: unknown): boolean {
+  if (!record(v) || !Object.keys(v).every(k => playerKeys.includes(k)) || !numericFields(v, playerNumbers)) return false
+  if (!integer(v.level, 1) || !record(v.attrs) || !numericFields(v.attrs, ["str","dex","int","vit","nrg"])) return false
+  if (!record(v.ranks) || !Object.entries(v.ranks).every(([k,n]) => own(SKILL_MAP,k) && integer(n))) return false
+  if (!record(v.bar) || !own(SKILL_MAP,v.bar.primary) || !own(SKILL_MAP,v.bar.secondary)) return false
+  if (!record(v.equip) || !slots.every(k => item((v.equip as Record<string, unknown>)[k]))) return false
+  if (!Array.isArray(v.inv) || v.inv.length !== 40 || !v.inv.every(item) || !Array.isArray(v.stash) || v.stash.length !== 60 || !v.stash.every(item)) return false
+  return Array.isArray(v.potions) && v.potions.length === 2 && v.potions.every(p => oneOf(p, ["hp","mana",null])) &&
+    record(v.cds) && Object.values(v.cds).every(finite) && Array.isArray(v.statuses) && v.statuses.every(status) && bool(v.shred)
+}
+function actor(v: unknown): boolean {
+  return record(v) && text(v.id) && own(ENEMIES,v.enemyId) && text(v.name) && text(v.color) &&
+    oneOf(v.rank,["normal","elite","guardian","boss"]) && (v.affix === null || text(v.affix)) &&
+    oneOf(v.dmgType,damageTypes) && oneOf(v.attack,["circle","line","projectile","boss"]) &&
+    numericFields(v,["x","z","facing","hp","maxHp","radius","defense","armor","resist","move","aggroR","range","telegraph","recoverT","homeX","homeZ","leash","cd","recover","hurt","pathCd","bellT","spikeT","summonT","phaseSaid","mlvl"]) &&
+    Array.isArray(v.dmg) && v.dmg.length === 2 && v.dmg.every(finite) && Array.isArray(v.path) && v.path.every(point) &&
+    bool(v.aggro) && bool(v.dead) && bool(v.summoned)
+}
+function floor(v: unknown): boolean {
+  if (!record(v) || !Array.isArray(v.tiles) || v.tiles.length !== MAP * MAP || !v.tiles.every(t=>integer(t,0,3)) ||
+    !Array.isArray(v.revealed) || v.revealed.length !== v.tiles.length || !v.revealed.every(t=>integer(t,0,1))) return false
+  if (!Array.isArray(v.actors) || !v.actors.every(actor) || !Array.isArray(v.actorStatuses) || v.actorStatuses.length !== v.actors.length ||
+    !v.actorStatuses.every(s=>Array.isArray(s) && s.every(status))) return false
+  return Array.isArray(v.drops) && v.drops.every(d=>record(d) && point(d) && text(d.id) && item(d.item) && integer(d.gold)) &&
+    Array.isArray(v.chests) && v.chests.every(c=>record(c) && point(c) && bool(c.opened) && oneOf(c.kind,["treasure","boss"])) &&
+    Array.isArray(v.traps) && v.traps.every(t=>record(t) && numericFields(t,["tx","tz","cd","t"])) &&
+    (v.shrine === null || (record(v.shrine) && point(v.shrine) && text(v.shrine.id) && bool(v.shrine.used))) &&
+    (v.cracked === null || (record(v.cracked) && numericFields(v.cracked,["tx","tz","hp"]))) &&
+    (v.secret === null || point(v.secret)) && bool(v.objectiveDead) && bool(v.locked) && integer(v.entryGold)
+}
+export function validSave(v: unknown): v is SaveBlob {
+  return record(v) && safeTree(v) && v.version === 1 && own(CLASSES,v.classId) && integer(v.seed,1) && integer(v.floorIndex,0,4) &&
+    integer(v.gold) && Array.isArray(v.cleared) && v.cleared.length === 5 && v.cleared.every(bool) && bool(v.questDone) &&
+    (v.mutatorPrev === null || MUTATORS.some(m=>m.id===v.mutatorPrev)) &&
+    (v.rngState === undefined || integer(v.rngState,0,0xffffffff)) && (v.dropN === undefined || integer(v.dropN)) &&
+    (v.stashGold === undefined || integer(v.stashGold)) && (v.floor === undefined || floor(v.floor)) && player(v.player)
+}
+function canonical(v: unknown): string {
+  if (Array.isArray(v)) return "[" + v.map(canonical).join(",") + "]"
+  if (record(v)) return "{" + Object.keys(v).sort().map(k=>JSON.stringify(k)+":"+canonical(v[k])).join(",") + "}"
+  return JSON.stringify(v) ?? "null"
+}
+export function checksum(v: unknown): string {
+  let h = 14695981039346656037n
+  for (const byte of new TextEncoder().encode(canonical(v))) h = BigInt.asUintN(64,(h ^ BigInt(byte))*1099511628211n)
+  return h.toString(16).padStart(16,"0")
+}
+export function encodeSave(run: SaveBlob): string {
+  const clean: unknown = JSON.parse(JSON.stringify(run))
+  if (!validSave(clean)) throw new Error("Invalid save state")
+  return JSON.stringify({ version: 1, saved_at_unix: Math.floor(Date.now()/1000), checksum: checksum(clean), run: clean })
+}
+export function decodeSave(raw: string): SaveBlob | null {
+  try {
+    const data: unknown = JSON.parse(raw)
+    if (!record(data)) return null
+    if (Object.hasOwn(data,"run") || Object.hasOwn(data,"checksum")) {
+      if (data.version !== 1 || !validSave(data.run) || data.checksum !== checksum(data.run)) return null
+      return data.run
+    }
+    // Existing browser saves predate the checksum envelope.
+    return validSave(data) ? data : null
+  } catch {
+    return null
+  }
+}

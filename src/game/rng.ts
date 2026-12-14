@@ -25,9 +25,9 @@ export type Rng = {
   state: () => number
 }
 
-export function makeRng(seed: number): Rng {
+export function makeRng(seed: number, restoreState = false): Rng {
   let s = seed >>> 0
-  if (s === 0) s = 1
+  if (s === 0 && !restoreState) s = 1
   const next = () => {
     s = (Math.imul(1664525, s) + 1013904223) >>> 0
     return s / 4294967296

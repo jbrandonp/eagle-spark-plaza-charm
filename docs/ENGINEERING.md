@@ -8,13 +8,13 @@ into a Godot project or assume proprietary tools are portable.
 - Run npm ci, npm run typecheck, npm run test:game, npm test and npm run build:dev.
 - Run a browser playthrough of all three classes, including touch controls.
 - Verify 50 seeds x four floors and record fallback frequency.
-- Save/load currently restores a checkpoint, not a complete mid-floor snapshot.
-  Enemy, chest, drop and exploration state require a versioned snapshot design.
+- Save/load now snapshots enemies, statuses, chests, drops, traps and exploration.
+  In-flight attacks and transient player animation are intentionally reset; verify boss and death behavior in playtests.
 - Keep the spec's legendary items unsellable and its Magic Find rarity weights.
   These were intentional, not bugs; balancing changes require a spec revision.
 
 ## Next steps
-1. Add checksum, runtime validation, periodic saves and corruption handling.
+1. Verify checksum, runtime validation, periodic saves and corruption handling; add entry-snapshot death semantics and remaining save triggers.
 2. Extract world subsystems incrementally behind compatibility tests:
    persistence, progression, inventory, combat, AI, movement and events.
 3. Add deterministic replay fixtures, loot distribution tests, boss transitions,

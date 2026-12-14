@@ -98,3 +98,21 @@ test("checkpoint restores resources, map identity, RNG and stash gold for all cl
     assert.equal(restored.dropN, 9)
   }
 })
+
+test("snapshot retains defeated enemies, opened chests and explored tiles", () => {
+  const w = createWorld("ashen", 42)
+  enterFloor(w, 2)
+  w.actors[0]!.dead = true
+  w.actors[0]!.hp = 0
+  if (w.chests[0]) w.chests[0].opened = true
+  w.revealed.fill(1)
+  const restored = applySave(JSON.parse(JSON.stringify(toSave(w))))
+  assert.equal(restored.actors[0]!.dead, true)
+  assert.deepEqual(restored.chests, w.chests)
+  assert.deepEqual(restored.revealed, w.revealed)
+})
+
+test("RNG can restore the zero state exactly", () => {
+  assert.equal(makeRng(0, true).state(), 0)
+  assert.equal(makeRng(0, true).next(), 1013904223 / 4294967296)
+})

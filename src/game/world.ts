@@ -2283,6 +2283,22 @@ export function clickAt(w: World, button: number) {
   w.click = { button }
 }
 
+export type FloorSnapshot = {
+  tiles: number[]
+  revealed: number[]
+  actors: Actor[]
+  actorStatuses: StatusInst[][]
+  drops: Drop[]
+  chests: World["chests"]
+  traps: World["traps"]
+  shrine: World["shrine"]
+  cracked: World["cracked"]
+  secret: World["secret"]
+  objectiveDead: boolean
+  locked: boolean
+  entryGold: number
+}
+
 export type SaveBlob = {
   version: 1
   classId: ClassId
@@ -2295,6 +2311,7 @@ export type SaveBlob = {
   rngState?: number
   dropN?: number
   stashGold?: number
+  floor?: FloorSnapshot
   player: Omit<Player, "swing" | "speed" | "hurt" | "lunge" | "dodgeT" | "iframes">
 }
 
@@ -2318,6 +2335,7 @@ export function toSave(w: World): SaveBlob {
     rngState: w.rng.state(),
     dropN: w.dropN,
     stashGold: w.stashGold,
+    ...(w.town ? {} : { floor: { tiles: Array.from(w.tiles), revealed: Array.from(w.revealed), actors: w.actors, actorStatuses: w.actors.map(aStatuses), drops: w.drops, chests: w.chests, traps: w.traps, shrine: w.shrine, cracked: w.cracked, secret: w.secret, objectiveDead: w.objectiveDead, locked: w.locked, entryGold: w.entryGold } }),
     player,
   }
 }
@@ -2331,14 +2349,30 @@ export function applySave(data: SaveBlob): World {
   w.mutatorPrev = data.mutatorPrev
   if (data.floorIndex <= 0) enterTown(w)
   else enterFloor(w, data.floorIndex, data.mutatorPrev)
+  if (data.floorIndex > 0 && data.floor) {
+    const f = data.floor
+    w.tiles = Uint8Array.from(f.tiles)
+    w.revealed = Uint8Array.from(f.revealed)
+    w.actors = f.actors
+    w.actors.forEach((a, i) => statusBag.set(a, f.actorStatuses[i] ?? []))
+    w.drops = f.drops
+    w.chests = f.chests
+    w.traps = f.traps
+    w.shrine = f.shrine
+    w.cracked = f.cracked
+    w.secret = f.secret
+    w.objectiveDead = f.objectiveDead
+    w.locked = f.locked
+    w.entryGold = f.entryGold
+  }
   // Floor initialization resets resources. Restore saved values afterwards.
   Object.assign(w.player, data.player)
   w.camX = w.player.x
   w.camZ = w.player.z
-  if (data.rngState !== undefined) w.rng = makeRng(data.rngState)
+  if (data.rngState !== undefined) w.rng = makeRng(data.rngState, true)
   w.dropN = data.dropN ?? 0
   w.stashGold = data.stashGold ?? 0
-  reserveItemIds([...w.player.inv, ...w.player.stash, ...Object.values(w.player.equip)])
+  reserveItemIds([...w.player.inv, ...w.player.stash, ...Object.values(w.player.equip), ...w.drops.map(d => d.item)])
   return w
 }
 
