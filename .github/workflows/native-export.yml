@@ -44,9 +44,38 @@ jobs:
           test -s dist-native/shadows-of-the-abyss.x86_64
           test -s dist-native/shadows-of-the-abyss.exe
           chmod +x dist-native/shadows-of-the-abyss.x86_64
-          dist-native/shadows-of-the-abyss.x86_64 --headless --quit-after 3
+          dist-native/shadows-of-the-abyss.x86_64 --headless --quit-after 600 -- --smoke-expedition | tee dist-native/linux-smoke.log
+          grep -F NATIVE_EXPEDITION_SMOKE_OK dist-native/linux-smoke.log
+          if grep -F "SCRIPT ERROR" dist-native/linux-smoke.log; then exit 1; fi
           (cd dist-native && sha256sum shadows-of-the-abyss.* > SHA256SUMS.txt)
       - uses: actions/upload-artifact@v4
         with:
           name: shadows-of-the-abyss-native-unsigned
           path: dist-native/
+
+  windows-smoke:
+    needs: export
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: shadows-of-the-abyss-native-unsigned
+          path: candidate
+      - name: Verify executable checksum and launch native campaign
+        shell: pwsh
+        run: |
+          $expected = ((Get-Content candidate/SHA256SUMS.txt | Where-Object { $_ -match 'shadows-of-the-abyss\.exe' }) -split '\s+')[0]
+          $actual = (Get-FileHash candidate/shadows-of-the-abyss.exe -Algorithm SHA256).Hash
+          if ($actual -ne $expected) { throw "Windows checksum mismatch" }
+          $log = Join-Path $PWD 'windows-smoke.log'
+          $process = Start-Process -FilePath (Join-Path $PWD 'candidate/shadows-of-the-abyss.exe') -ArgumentList @('--headless','--quit-after','600','--log-file',$log,'--','--smoke-expedition') -PassThru -Wait
+          if ($process.ExitCode -ne 0) { throw "Windows executable failed: $($process.ExitCode)" }
+          Get-Content $log
+          if (-not (Select-String -Path $log -Pattern 'NATIVE_EXPEDITION_SMOKE_OK' -Quiet)) { throw "Campaign did not start" }
+          if (Select-String -Path $log -Pattern 'SCRIPT ERROR' -Quiet) { throw "Runtime script error" }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: windows-native-smoke
+          path: windows-smoke.log

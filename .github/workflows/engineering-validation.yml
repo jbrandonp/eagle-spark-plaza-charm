@@ -94,7 +94,10 @@ jobs:
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y xvfb libgl1-mesa-dri
-          LIBGL_ALWAYS_SOFTWARE=1 xvfb-run -a godot --rendering-method gl_compatibility --path godot --resolution 1280x720 --script res://tests/visual.gd
+          LIBGL_ALWAYS_SOFTWARE=1 xvfb-run -a godot --audio-driver Dummy --rendering-method gl_compatibility --path godot --resolution 1280x720 --script res://tests/visual.gd
+      - name: Software-rendered benchmark (not physical GPU acceptance)
+        run: |
+          LIBGL_ALWAYS_SOFTWARE=1 xvfb-run -a godot --audio-driver Dummy --rendering-method gl_compatibility --path godot --resolution 1280x720 -- --benchmark --benchmark-output="$PWD/qa-artifacts/software-benchmark.json"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -105,4 +108,5 @@ jobs:
             qa-artifacts/godot-builds.json
             qa-artifacts/godot-expansion.json
             qa-artifacts/native-screens/
+            qa-artifacts/software-benchmark.json
           if-no-files-found: warn

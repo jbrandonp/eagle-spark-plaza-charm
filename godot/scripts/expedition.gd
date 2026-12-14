@@ -26,6 +26,7 @@ var enemy_labels:Array[Label3D]=[]
 var lore_pool:Array[MeshInstance3D]=[]
 var audio:Node
 var vfx:Node3D
+var benchmark_driver:Node
 var skills_panel:PanelContainer
 var skill_list:VBoxContainer
 var shrine_view:MeshInstance3D
@@ -172,6 +173,9 @@ func _ready()->void:
 		load_run()
 	rebuild_floor()
 	update_visuals()
+	var args:=OS.get_cmdline_user_args()
+	if args.has("--benchmark") or args.has("--smoke-expedition"):
+		benchmark_driver=preload("res://scripts/benchmark_driver.gd").new();add_child(benchmark_driver)
 
 func menu_action(action:String)->void:
 	match action:
@@ -476,6 +480,12 @@ func cursor()->Vector2:
 
 func _physics_process(delta:float)->void:
 	visual_dt=delta
+	if benchmark_driver!=null:
+		benchmark_driver.step(sim,delta)
+		vfx.observe(sim,delta)
+		update_visuals()
+		camera.position=camera.position.lerp(player.position+camera_offset,1.0-exp(-delta/0.12))
+		return
 	if Input.is_action_just_pressed("inventory"):menu_action("bag")
 	if Input.is_action_just_pressed("map"):menu_action("map")
 	if skills_panel.visible or bag_panel.visible or journal_panel.visible:
@@ -518,6 +528,7 @@ func _physics_process(delta:float)->void:
 	camera.position=camera.position.lerp(player.position+camera_offset,1.0-exp(-delta/0.12))
 
 func _unhandled_input(event:InputEvent)->void:
+	if benchmark_driver!=null:return
 	if event is InputEventMouseButton and event.pressed and event.button_index==MOUSE_BUTTON_LEFT:sim.set_click(cursor())
 
 func save_run(notify:bool=true)->void:

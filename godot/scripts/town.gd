@@ -1,13 +1,22 @@
 extends Node3D
-## Primitive Session 0 movement scene, no final assets.
+## Veyre hub and native game entry.
 const Movement = preload("res://scripts/sim/movement.gd")
 var player: CharacterBody3D
 var camera: Camera3D
 var camera_offset: Vector3
 var balance: Dictionary
 var speed: float
+var avatar:Node3D
+var class_label:Label
+var seed_field:LineEdit
 
 func _ready() -> void:
+	var args:=OS.get_cmdline_user_args()
+	if args.has("--benchmark") or args.has("--smoke-expedition"):
+		Game.class_id=&"ashen";Game.run_seed=12;Game.resume_requested=false
+		call_deferred("open_expedition")
+		set_physics_process(false)
+		return
 	balance = JSON.parse_string(FileAccess.get_file_as_string("res://data/balance.json"))
 	var classes: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/classes.json"))
 	speed = float(classes["ashen"]["move"])
@@ -33,7 +42,8 @@ func _ready() -> void:
 	player = CharacterBody3D.new()
 	add_child(player)
 	player.position = Vector3(0, 0.6, 0)
-	_add_box(player, Vector3(0.7, 1.2, 0.7), Color("#a64c38"))
+	var collider:=CollisionShape3D.new();var shape:=BoxShape3D.new();shape.size=Vector3(0.7,1.2,0.7);collider.shape=shape;player.add_child(collider)
+	avatar=preload("res://scripts/actor_visual.gd").new();player.add_child(avatar);avatar.position.y=-0.6;avatar.configure(String(Game.class_id))
 	camera = Camera3D.new()
 	add_child(camera)
 	camera.projection = Camera3D.PROJECTION_ORTHOGONAL
@@ -49,10 +59,36 @@ func _ready() -> void:
 		_add_box(marker, Vector3(1, 1, 1), Color("#585158"))
 	var ui := CanvasLayer.new()
 	add_child(ui)
-	var label := Label.new()
-	label.text = "Veyre — prototype 3D | ZQSD / WASD / flèches | F : combat | G : exploration | N : expédition | 1/2/3 : classe | F9 : reprendre"
-	label.position = Vector2(24, 24)
-	ui.add_child(label)
+	var panel:=PanelContainer.new();panel.position=Vector2(45,50);panel.custom_minimum_size=Vector2(465,340);ui.add_child(panel)
+	var menu:=VBoxContainer.new();menu.add_theme_constant_override("separation",10);panel.add_child(menu)
+	var title:=Label.new();title.text="SHADOWS OF THE ABYSS";title.add_theme_font_size_override("font_size",32);menu.add_child(title)
+	var subtitle:=Label.new();subtitle.text="VEYRE • LES REGISTRES DES MORTS";subtitle.modulate=Color("#d4af75");menu.add_child(subtitle)
+	class_label=Label.new();menu.add_child(class_label);select_class(String(Game.class_id))
+	for pair in [["ashen","Cendrier — force et rempart"],["lector","Liseuse — sceaux et maléfices"],["nightwire","Fil-de-nuit — lame et alchimie"]]:
+		var button:=Button.new();button.text=pair[1];button.pressed.connect(select_class.bind(pair[0]));menu.add_child(button)
+	seed_field=LineEdit.new();seed_field.placeholder_text="Graine facultative (laisser vide = aléatoire)";menu.add_child(seed_field)
+	var new_game:=Button.new();new_game.text="Nouvelle expédition";new_game.pressed.connect(new_run);menu.add_child(new_game)
+	var resume:=Button.new();resume.text="Reprendre la sauvegarde";resume.disabled=SaveManager.read_slot().is_empty();resume.pressed.connect(resume_run);menu.add_child(resume)
+	var controls:=Label.new();controls.text="ZQSD / WASD • N : départ • F9 : reprise\nF/G : laboratoires de développement";menu.add_child(controls)
+	var quit_button:=Button.new();quit_button.text="Quitter";quit_button.pressed.connect(func():get_tree().quit());menu.add_child(quit_button)
+
+func select_class(id:String)->void:
+	Game.class_id=StringName(id)
+	if avatar!=null:avatar.configure(id)
+	if class_label!=null:class_label.text="Classe sélectionnée : "+str({"ashen":"Cendrier","lector":"Liseuse","nightwire":"Fil-de-nuit"}[id])
+
+func new_run()->void:
+	var input:String=seed_field.text.strip_edges() if seed_field!=null else ""
+	Game.run_seed=input.to_int() if input.is_valid_int() else randi_range(1,2147483647)
+	Game.resume_requested=false
+	open_expedition()
+
+func resume_run()->void:
+	Game.resume_requested=true
+	open_expedition()
+
+func open_expedition()->void:
+	get_tree().change_scene_to_file("res://scenes/expedition.tscn")
 
 func _add_box(body: CollisionObject3D, size: Vector3, color: Color) -> void:
 	var mesh := BoxMesh.new()
@@ -70,16 +106,14 @@ func _add_box(body: CollisionObject3D, size: Vector3, color: Color) -> void:
 	body.add_child(collider)
 
 func _physics_process(delta: float) -> void:
-	if Input.is_action_just_pressed("potion_1"):Game.class_id=&"ashen"
-	if Input.is_action_just_pressed("potion_2"):Game.class_id=&"lector"
-	if Input.is_physical_key_pressed(KEY_3):Game.class_id=&"nightwire"
+	if Input.is_action_just_pressed("potion_1"):select_class("ashen")
+	if Input.is_action_just_pressed("potion_2"):select_class("lector")
+	if Input.is_physical_key_pressed(KEY_3) and Game.class_id!=&"nightwire":select_class("nightwire")
 	if Input.is_action_just_pressed("load") and not SaveManager.read_slot().is_empty():
-		Game.resume_requested=true
-		get_tree().change_scene_to_file("res://scenes/expedition.tscn")
+		resume_run()
 		return
 	if Input.is_action_just_pressed("lab_expedition"):
-		Game.resume_requested=false
-		get_tree().change_scene_to_file("res://scenes/expedition.tscn")
+		new_run()
 		return
 	if Input.is_action_just_pressed("lab_dungeon"):
 		get_tree().change_scene_to_file("res://scenes/dungeon_lab.tscn")
@@ -91,6 +125,8 @@ func _physics_process(delta: float) -> void:
 	var direction: Vector3 = Movement.wish(camera.global_transform.basis, axis)
 	player.velocity = direction * speed
 	player.move_and_slide()
+	if direction.length()>0.05:avatar.rotation.y=atan2(-direction.x,-direction.z)
+	avatar.animate(delta,direction.length()>0.05,0.0)
 	player.position.x = clampf(player.position.x, -14.0, 14.0)
 	player.position.z = clampf(player.position.z, -14.0, 14.0)
 	var follow: float = float(balance["camera"]["follow_seconds"])
