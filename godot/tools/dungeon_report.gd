@@ -5,6 +5,8 @@ func _initialize()->void:
 	var floors:Array=JSON.parse_string(FileAccess.get_file_as_string("res://data/floors.json"))
 	var extension:Dictionary=JSON.parse_string(FileAccess.get_file_as_string("res://data/expansion.json"))
 	floors.append_array(extension["floors"])
+	var epilogue:Dictionary=JSON.parse_string(FileAccess.get_file_as_string("res://data/epilogue.json"))
+	floors.append_array(epilogue["floors"])
 	var issues:Array=[]
 	var metrics:Array=[]
 	for index in range(1,floors.size()+1):
@@ -27,6 +29,6 @@ func _initialize()->void:
 	var dir:String=ProjectSettings.globalize_path("res://../qa-artifacts")
 	DirAccess.make_dir_recursive_absolute(dir)
 	var file:=FileAccess.open(dir+"/dungeon-report.json",FileAccess.WRITE)
-	if file!=null:file.store_string(JSON.stringify({"plans":1000,"issues":issues,"metrics":metrics},"  "));file.close()
-	print("DUNGEON_REPORT ",JSON.stringify({"plans":1000,"issues":issues,"metrics":metrics}))
+	if file!=null:file.store_string(JSON.stringify({"plans":floors.size()*125,"issues":issues,"metrics":metrics},"  "));file.close()
+	print("DUNGEON_REPORT ",JSON.stringify({"plans":floors.size()*125,"issues":issues,"metrics":metrics}))
 	quit(1 if not issues.is_empty() or file==null else 0)

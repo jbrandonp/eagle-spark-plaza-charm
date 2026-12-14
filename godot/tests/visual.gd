@@ -40,7 +40,7 @@ func capture()->void:
 	var camera:=Camera3D.new()
 	stage.add_child(camera)
 	camera.projection=Camera3D.PROJECTION_ORTHOGONAL
-	camera.size=15.0
+	camera.size=18.0
 	camera.position=Vector3(0,10,15)
 	camera.look_at(Vector3(0,0.8,0))
 	camera.make_current()
@@ -57,7 +57,7 @@ func capture()->void:
 	env.ambient_light_energy=0.8
 	world.environment=env
 	stage.add_child(world)
-	var roles:Array=["ashen","lector","nightwire","bone_thrall","crypt_bat","ash_cultist","grave_brute","mournful_sacristan","drowned","brine_oracle","tide_warden","name_eater","hollow_regent"]
+	var roles:Array=["ashen","lector","nightwire","bone_thrall","crypt_bat","ash_cultist","grave_brute","mournful_sacristan","drowned","brine_oracle","tide_warden","name_eater","hollow_regent","vigile","ink_wraith","iron_archivist"]
 	var actors:Array[Node3D]=[]
 	const Actor=preload("res://scripts/actor_visual.gd")
 	for i in range(roles.size()):
@@ -81,5 +81,5 @@ func capture()->void:
 		await process_frame
 	image=root.get_texture().get_image()
 	if image.save_png(dir+"/character-combat-atlas.png")!=OK:quit(1);return
-	print("VISUAL smoke: seven rendered screenshots; 13 rig checks")
+	print("VISUAL smoke: seven rendered screenshots; 16 rig checks")
 	quit(0)

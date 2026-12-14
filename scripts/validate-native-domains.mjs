@@ -3,7 +3,8 @@ import {readFileSync} from "node:fs"
 const read=n=>JSON.parse(readFileSync(new URL("../godot/data/"+n+".json",import.meta.url),"utf8"))
 const base=read("campaign"),exp=read("expansion"),catalog=read("catalog"),classes=read("classes"),craft=read("crafting"),story=read("story"),design=read("design_v3")
 const extra=read("native_classes"),skills=[...catalog.skills,...extra.skills]
-const floors=[...read("floors"),...exp.floors], enemies={...base.enemies,...exp.enemies}, chapters=[...story.chapters,...exp.chapters], lore=[...read("lore"),...exp.lore]
+const epilogue=read("epilogue")
+const floors=[...read("floors"),...exp.floors,...epilogue.floors], enemies={...base.enemies,...exp.enemies,...epilogue.enemies}, chapters=[...story.chapters,...exp.chapters,...epilogue.chapters], lore=[...read("lore"),...exp.lore,...epilogue.lore]
 const ids=(rows,label)=>{const a=rows.map(r=>r.id);assert.ok(a.every(x=>typeof x==="string"&&x.length));assert.equal(new Set(a).size,a.length,label+" duplicate ID");return new Set(a)}
 const number=(v,min,max,label)=>assert.ok(Number.isFinite(v)&&v>=min&&v<=max,label)
 ids(skills,"skill");

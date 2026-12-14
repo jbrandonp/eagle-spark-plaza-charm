@@ -1,0 +1,98 @@
+{
+  "version": 1,
+  "floors": [
+    {
+      "id": "silent_foundry",
+      "name": "Fonderie silencieuse",
+      "rooms": [
+        7,
+        8
+      ],
+      "foes": [
+        "ink_wraith",
+        "grave_brute"
+      ],
+      "guardian": "ink_wraith",
+      "act": 4
+    },
+    {
+      "id": "last_registry",
+      "name": "Dernier registre",
+      "rooms": [
+        8,
+        9
+      ],
+      "foes": [
+        "ink_wraith",
+        "brine_oracle",
+        "bone_thrall"
+      ],
+      "guardian": "iron_archivist",
+      "boss": true,
+      "act": 4
+    }
+  ],
+  "enemies": {
+    "ink_wraith": {
+      "name": "Spectre d’encre",
+      "hp": 55,
+      "damage": 8,
+      "armor": 8,
+      "defense": 14,
+      "speed": 3.8,
+      "range": 1.55,
+      "radius": 1.35,
+      "windup": 0.48,
+      "recovery": 0.85,
+      "type": "shadow",
+      "home": 9
+    },
+    "iron_archivist": {
+      "name": "Archiviste de fer",
+      "hp": 640,
+      "damage": 13,
+      "armor": 24,
+      "defense": 22,
+      "speed": 2.6,
+      "range": 2.1,
+      "radius": 1.75,
+      "windup": 0.65,
+      "recovery": 1.7,
+      "type": "cold",
+      "home": 10
+    }
+  },
+  "chapters": [
+    {
+      "floor": 9,
+      "title": "La forge des marges",
+      "objective": "Vaincre le Spectre d’encre",
+      "intro": "Les registres rendus portent une dernière marge, tracée dans le métal.",
+      "after": "L’encre s’éteint. Le dernier atelier s’ouvre.",
+      "hint": "Les spectres sont mobiles. Garde une esquive en réserve."
+    },
+    {
+      "floor": 10,
+      "title": "Le dernier registre",
+      "objective": "Vaincre l’Archiviste de fer",
+      "intro": "Il conserve les noms que même les rois avaient oubliés.",
+      "after": "Le registre est enfin vide de dettes.",
+      "hint": "Écarte-toi des lignes froides puis frappe durant la récupération."
+    }
+  ],
+  "lore": [
+    {
+      "id": "e1",
+      "floor": 9,
+      "title": "Marge de fer",
+      "body": "La dernière dette n’avait pas de débiteur : elle était devenue une loi."
+    },
+    {
+      "id": "e2",
+      "floor": 10,
+      "title": "Feuillet libre",
+      "body": "Le nom n’est ni une clé ni une monnaie. Il est une mémoire confiée aux vivants."
+    }
+  ],
+  "epilogue": "Veyre ferme le dernier registre. Les familles peuvent enfin choisir comment se souvenir."
+}

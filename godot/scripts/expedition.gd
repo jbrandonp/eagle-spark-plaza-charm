@@ -154,7 +154,7 @@ func _ready()->void:
 	actions.position=Vector2(24,200)
 	if WebHost.is_web():actions.size.x=1200
 	ui.add_child(actions)
-	for action in [["Équiper le meilleur","equip"],["+ Sort 1","primary"],["+ Sort 2","secondary"],["Serment du fer","vow"],["Sauver","save"],["Charger","load"],["Musique","music"],["SFX","sfx"],["Talents","talents"],["Sac","bag"],["Carte","map"],["Journal","journal"],["Suite / Épreuve","continue"],["Options","settings"],["Pause","pause"]]:
+	for action in [["Équiper le meilleur","equip"],["+ Sort 1","primary"],["+ Sort 2","secondary"],["Serment du fer","vow"],["Sauver","save"],["Charger","load"],["Musique","music"],["SFX","sfx"],["Talents","talents"],["Sac","bag"],["Carte","map"],["Journal","journal"],["Suite / Épreuve","continue"],["Acte IV","epilogue"],["Options","settings"],["Pause","pause"]]:
 		var button:=Button.new()
 		button.text=action[0]
 		button.pressed.connect(menu_action.bind(action[1]))
@@ -270,6 +270,9 @@ func menu_action(action:String)->void:
 			bag_panel.hide();skills_panel.hide();journal_panel.hide()
 		"continue":
 			if sim.continue_campaign() or sim.start_challenge():rebuild_floor();audio.reset_state();save_run(false)
+		"epilogue":
+			if sim.continue_epilogue():rebuild_floor();audio.reset_state();save_run(false)
+			else:sim.message="Acte IV : disponible après la première victoire sur le Régent creux."
 		"equip":sim.equip_best()
 		"primary":sim.upgrade(true)
 		"secondary":sim.upgrade(false)
@@ -428,7 +431,7 @@ func refresh_journal()->void:
 		if sim.bestiary.has(key):lines.append("%s : %d"%[sim.rules["enemies"][key]["name"],sim.bestiary[key]])
 	if sim.bestiary.is_empty():lines.append("Aucune créature recensée.")
 	lines.append("\nEXPLOITS")
-	var titles:Dictionary={"first_blood":"Premier sang","hundred":"Cent noms rendus","act1":"Le registre ouvert","act3":"La couronne défaite","tier10":"Dans les profondeurs","tier20":"Maître des vestiges"}
+	var titles:Dictionary={"first_blood":"Premier sang","hundred":"Cent noms rendus","act1":"Le registre ouvert","act3":"La couronne défaite","act4":"Le dernier registre","tier10":"Dans les profondeurs","tier20":"Maître des vestiges"}
 	for id in titles:lines.append(("[✓] " if sim.achievements.has(id) else "[ ] ")+titles[id])
 	journal_text.text="\n".join(lines)
 
@@ -493,7 +496,7 @@ func rebuild_floor()->void:
 		multimesh.set_instance_transform(i,Transform3D(Basis.IDENTITY,p3(Expedition.center(coords[i]),-0.1)))
 	var visual:=MultiMeshInstance3D.new()
 	visual.multimesh=multimesh
-	var palette:Array[Color]=[Color("#55545a"),Color("#49404b"),Color("#584339"),Color("#3c414e"),Color("#374b50"),Color("#365b60"),Color("#484052"),Color("#594857")]
+	var palette:Array[Color]=[Color("#55545a"),Color("#49404b"),Color("#584339"),Color("#3c414e"),Color("#374b50"),Color("#365b60"),Color("#484052"),Color("#594857"),Color("#514b3d"),Color("#383e53")]
 	visual.material_override=ArtDirector.stone(palette[visual_floor-1])
 	world_root.add_child(visual)
 	var walls:=MultiMesh.new()

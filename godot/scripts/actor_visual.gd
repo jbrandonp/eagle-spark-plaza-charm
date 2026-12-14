@@ -77,6 +77,9 @@ func configure(kind:String)->void:
 	var skin:=Color("#a49585")
 	match role:
 		"ashen":cloth=Color("#78382e")
+		"vigile":cloth=Color("#455b73");iron=Color("#8d9499");bronze=Color("#d3bd83")
+		"ink_wraith":cloth=Color("#222e3d");skin=Color("#8c9aaa");iron=Color("#596776")
+		"iron_archivist":cloth=Color("#2b3f55");iron=Color("#9aadb8");bronze=Color("#b7c8bb")
 		"lector":cloth=Color("#344e66")
 		"nightwire":cloth=Color("#344f42")
 		"bone_thrall":cloth=Color("#504a3f");skin=bone
@@ -100,8 +103,8 @@ func configure(kind:String)->void:
 		orb(body,Vector3(0,0,-0.23),0.14,Color("#9a685f"))
 		bake_rig()
 		return
-	var robed:bool=role in ["lector","ash_cultist","mournful_sacristan","brine_oracle","hollow_regent"]
-	var skeletal:bool=role in ["bone_thrall","drowned","name_eater"]
+	var robed:bool=role in ["lector","ash_cultist","mournful_sacristan","brine_oracle","hollow_regent","iron_archivist"]
+	var skeletal:bool=role in ["bone_thrall","drowned","name_eater","ink_wraith"]
 	tapered(body,Vector3(0,0.8,0),0.28 if robed else 0.35,0.41 if robed else 0.23,0.66,cloth)
 	if skeletal:
 		for i in range(3):block(body,Vector3(0,0.7+i*0.13,-0.24),Vector3(0.4,0.065,0.08),bone)
@@ -155,7 +158,7 @@ func configure(kind:String)->void:
 		for j in range(4):
 			var angle:float=j*TAU/4
 			tapered(right_hand,Vector3(cos(angle)*0.12,0.65,sin(angle)*0.12-0.22),0.0,0.035,0.22,bronze,0.65)
-	elif role in ["ashen","grave_brute","tide_warden"]:
+	elif role in ["ashen","grave_brute","tide_warden","vigile"]:
 		tapered(right_hand,Vector3(0,-0.10,-0.16),0.048,0.048,0.76,Color("#544031"))
 		var blade:=PrismMesh.new();blade.size=Vector3(0.46,0.31,0.14)
 		var edge:=mesh(right_hand,blade,Vector3(0.11,-0.40,-0.16),iron,0.8);edge.rotation.z=PI/2
@@ -163,7 +166,7 @@ func configure(kind:String)->void:
 		var shield:=CylinderMesh.new();shield.top_radius=0.25;shield.bottom_radius=0.25;shield.height=0.075;shield.radial_segments=10
 		var disc:=mesh(left_elbow,shield,Vector3(0,-0.10,-0.15),iron,0.65);disc.rotation.x=PI/2
 		orb(left_elbow,Vector3(0,-0.10,-0.20),0.07,bronze)
-	elif role in ["mournful_sacristan","hollow_regent"]:
+	elif role in ["mournful_sacristan","hollow_regent","iron_archivist"]:
 		tapered(right_hand,Vector3(0,-0.13,-0.15),0.11,0.26,0.4,bronze,0.8)
 		for j in range(7):
 			var angle:float=j*TAU/7.0
@@ -175,6 +178,15 @@ func configure(kind:String)->void:
 		block(left_hand,Vector3(0,-0.02,-0.1),Vector3(0.09,0.18,0.1),bronze,0.5)
 	# Distinct class silhouettes and boss regalia; all details are included in the existing skinned material batches.
 	match role:
+		"vigile":
+			block(body,Vector3(0,0.90,-0.32),Vector3(0.09,0.31,0.045),bronze,0.7)
+			orb(left_elbow,Vector3(0,-0.10,-0.26),0.105,Color("#8bb8d1"))
+			for j in range(5):block(head_pivot,Vector3((j-2)*0.065,0.26,-0.17),Vector3(0.035,0.13,0.08),iron,0.7)
+		"ink_wraith":
+			for j in range(3):tapered(mantle,Vector3((j-1)*0.14,-0.24,0.05),0.025,0.08,0.48,cloth)
+		"iron_archivist":
+			for j in range(6):tapered(head_pivot,Vector3(cos(j*TAU/6)*0.19,0.37,sin(j*TAU/6)*0.19),0.0,0.045,0.35,iron,0.8)
+			orb(body,Vector3(0,0.92,-0.32),0.09,Color("#8bb8d1"))
 		"ashen":
 			for side in [-1,1]:
 				var shoulder:Node3D=left_arm if side<0 else right_arm

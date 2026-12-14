@@ -283,6 +283,15 @@ func _initialize() -> void:
 	check(contract_run.claim_contract() and not contract_run.claim_contract() and contract_run.essence==8,"contract reward once")
 	var contract_copy:=Expedition.new(campaign,balance,design,classes,floors,"ashen",22)
 	check(contract_copy.restore(JSON.parse_string(JSON.stringify(contract_run.snapshot()))) and contract_copy.contract_claimed and not contract_copy.claim_contract(),"contract claim persisted")
+	var epilogue_run:=Expedition.new(campaign,balance,design,classes,floors,"vigile",22)
+	epilogue_run.load_extension();epilogue_run.load_floor(8);epilogue_run.outcome="win"
+	check(epilogue_run.continue_epilogue() and epilogue_run.floor_index==9 and epilogue_run.floors.size()==10,"optional fourth act unlock")
+	var epilogue_copy:=Expedition.new(campaign,balance,design,classes,floors,"vigile",22)
+	check(epilogue_copy.restore(JSON.parse_string(JSON.stringify(epilogue_run.snapshot()))) and epilogue_copy.epilogue_loaded and epilogue_copy.floor_index==9,"fourth act save migration")
+	epilogue_run.load_floor(10);epilogue_run.outcome="win"
+	check(epilogue_run.start_challenge() and epilogue_run.floor_index==7,"challenge after fourth act")
+	epilogue_run.load_floor(8);epilogue_run.objective_dead=true;epilogue_run.pos=Expedition.center(epilogue_run.plan["boss"]);epilogue_run.interact()
+	check(epilogue_run.outcome=="win" and epilogue_run.floor_index==8,"endgame still ends at floor eight")
 	saver.free()
 	print("Godot foundation checks; failures: ", failures)
 	quit(1 if failures else 0)

@@ -33,7 +33,7 @@ static func vow_damage(raw: float, active: bool, design: Dictionary) -> float:
 static func floor_mutator(seed_value:int,floor_index:int)->String:
 	var previous:String=""
 	for i in range(2,floor_index+1):
-		if i in [4,6,8]:
+		if i in [4,6,8,10]:
 			previous="mourning"
 			continue
 		var pool:Array=["blood_moon","silence","narrow","tithe"]
