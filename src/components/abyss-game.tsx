@@ -322,7 +322,7 @@ export function AbyssGame() {
             <p className="font-display text-2xl leading-none">{world.town ? "Veyre" : world.floorName}</p>
             <p className="text-sm text-muted">
               {world.mutator ? MUTATORS.find((m) => m.id === world.mutator)?.name : "Sans mutateur"} · graine {world.seed}
-              {world.questDone ? " · cloche brisée" : ""}
+              {world.questDone ? " · cloche brisée" : ""}{world.vow ? " · Serment du fer" : ""}
             </p>
             <p className="mt-1 max-w-md text-sm">{world.log}</p>
           </header>
@@ -406,7 +406,8 @@ export function AbyssGame() {
                     <p className="mt-3">{FLOOR_INTENT[next.index - 1]}</p>
                     <p className="mt-2 text-gold">{mutator?.name ?? "Sans mutateur"}</p>
                     <p className="text-muted">{mutator?.line ?? "Aucune malédiction supplémentaire."}</p>
-                    <div className="mt-4 flex gap-2"><button className="btn btn-blood" onClick={() => { descend(world); bump(n => n + 1) }}>Descendre</button><button className="btn" onClick={() => close(world, bump)}>Revenir</button></div>
+                    <div className="mt-4 border border-gold/40 p-3"><p className="text-gold font-display text-xl">Serment du fer (facultatif)</p><p className="text-sm">Subis 20 % de dégâts supplémentaires durant cet étage. Reçois 25 % d’or de plus sur les ennemis et +25 points de découverte magique.</p></div>
+                    <div className="mt-4 flex flex-wrap gap-2"><button className="btn btn-blood" onClick={() => { descend(world); bump(n => n + 1) }}>Descendre</button><button className="btn btn-gold" onClick={() => { descend(world,true); bump(n => n + 1) }}>Prêter serment</button><button className="btn" onClick={() => close(world, bump)}>Revenir</button></div>
                   </div>
                 })()}
                 {world.overlay === "pause" && (
@@ -614,6 +615,10 @@ function ItemButton({ it, on }: { it: Item | null; on: () => void }) {
 function Inventory({ world, town, onChange, onClose }: { world: World; town: boolean; onChange: () => void; onClose: () => void }) {
   const [sel, setSel] = useState<number | null>(null)
   const it = sel !== null ? world.player.inv[sel] : null
+  const current = derive(world)
+  const base = it ? BASE_MAP[it.baseId] : undefined
+  const slot = base?.slot === "ring" && world.player.equip.ring && !world.player.equip.ring2 ? "ring2" : base?.slot
+  const comparison = it && slot ? derive({...world,player:{...world.player,equip:{...world.player.equip,[slot]:it}}}) : null
   return (
     <div>
       <div className="flex items-center justify-between">
@@ -624,7 +629,7 @@ function Inventory({ world, town, onChange, onClose }: { world: World; town: boo
         {(Object.keys(world.player.equip) as (keyof Equip)[]).map((slot) => (
           <button key={slot} className="btn justify-between text-left" onClick={() => { unequip(world, slot); onChange() }}>
             <span className="text-muted">{SLOT_NAME[slot === "ring2" ? "ring" : slot]}</span>
-            <span>{world.player.equip[slot] ? itemName(world.player.equip[slot]!) : "—"}</span>
+            <span className={world.player.equip[slot] && !current.activeSlots.includes(slot) ? "opacity-50" : ""}>{world.player.equip[slot] ? itemName(world.player.equip[slot]!) : "—"}{world.player.equip[slot] && !current.activeSlots.includes(slot) ? " · inactif" : ""}</span>
           </button>
         ))}
       </div>
@@ -636,7 +641,8 @@ function Inventory({ world, town, onChange, onClose }: { world: World; town: boo
       {it && (
         <div className="mt-3">
           <p style={{ color: RARITY_COLOR[it.rarity] }} className="font-display text-2xl">{itemName(it)}</p>
-          <p className="text-sm text-muted">{RARITY_NAME[it.rarity]}</p>
+          <p className="text-sm text-muted">{RARITY_NAME[it.rarity]} · objet niv. {it.ilvl}</p>
+          {comparison && slot && <div className="mt-2 text-sm"><p className="text-gold">Comparaison après équipement</p>{!comparison.activeSlots.includes(slot) && <p className="text-blood">Prérequis non satisfaits : objet inactif.</p>}{(["maxHp","maxMana","armor","dmin","dmax"] as const).map(key => { const delta=comparison[key]-current[key]; return delta !== 0 && <p key={key}>{({maxHp:"Vie",maxMana:"Mana",armor:"Armure",dmin:"Dégâts min.",dmax:"Dégâts max."})[key]} : {delta>0?"+":""}{delta}</p> })}</div>}
           {it.affixes.map((a, i) => (
             <p key={i}>{describeAffix(a.id, a.value)}</p>
           ))}

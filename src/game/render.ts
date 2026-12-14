@@ -36,6 +36,7 @@ function ellipse(w: World, x: number, z: number, r: number) {
 export function renderWorld(ctx: CanvasRenderingContext2D, w: World) {
   const W = w.viewW
   const H = w.viewH
+  const visible = (x: number,z: number) => w.town || !!w.revealed[Math.floor(z/TILE)*w.mapW+Math.floor(x/TILE)]
   ctx.clearRect(0, 0, W, H)
   const sky = ctx.createLinearGradient(0, 0, 0, H)
   if (w.town) {
@@ -113,18 +114,20 @@ export function renderWorld(ctx: CanvasRenderingContext2D, w: World) {
 
   for (const pk of w.packets) {
     const e = ellipse(w, pk.x, pk.z, pk.shape === "line" ? 0.35 : pk.radius)
-    const u = pk.t / Math.max(0.05, pk.delay)
+    const u = Math.min(1,pk.t / Math.max(0.05, pk.delay))
     ctx.save()
     ctx.translate(e.x, e.y)
     if (pk.shape === "line") {
       const end = worldToScreen(w, pk.x + pk.dirx * pk.length, pk.z + pk.dirz * pk.length)
       ctx.restore()
-      ctx.strokeStyle = `rgba(224,122,61,${0.35 + u * 0.5})`
-      ctx.lineWidth = (w.thick ? 16 : 10) * w.zoom
+      ctx.strokeStyle = pk.launchProjectile ? `rgba(224,122,61,${0.35 + u * 0.5})` : `rgba(205,95,84,${0.35 + u * 0.5})`
+      ctx.lineWidth = Math.max(3,pk.width*14)*w.zoom
+      if (pk.launchProjectile) ctx.setLineDash([6,5])
       ctx.beginPath()
       ctx.moveTo(worldToScreen(w, pk.x, pk.z).x, worldToScreen(w, pk.x, pk.z).y)
       ctx.lineTo(end.x, end.y)
       ctx.stroke()
+      ctx.setLineDash([])
       continue
     }
     ctx.fillStyle = `rgba(196,75,60,${0.18 + u * 0.28})`
@@ -147,6 +150,7 @@ export function renderWorld(ctx: CanvasRenderingContext2D, w: World) {
 
   const drawables: { y: number; draw: () => void }[] = []
   for (const c of w.chests) {
+    if (!visible(c.x,c.z)) continue
     const p = worldToScreen(w, c.x, c.z)
     drawables.push({
       y: p.y,
@@ -158,7 +162,7 @@ export function renderWorld(ctx: CanvasRenderingContext2D, w: World) {
       },
     })
   }
-  if (w.shrine && !w.shrine.used) {
+  if (w.shrine && !w.shrine.used && visible(w.shrine.x,w.shrine.z)) {
     const p = worldToScreen(w, w.shrine.x, w.shrine.z)
     drawables.push({
       y: p.y,
@@ -175,6 +179,7 @@ export function renderWorld(ctx: CanvasRenderingContext2D, w: World) {
     })
   }
   for (const d of w.drops) {
+    if (!visible(d.x,d.z)) continue
     const p = worldToScreen(w, d.x, d.z)
     drawables.push({
       y: p.y,
@@ -220,7 +225,7 @@ export function renderWorld(ctx: CanvasRenderingContext2D, w: World) {
   }
 
   for (const a of w.actors) {
-    if (a.dead) continue
+    if (a.dead || !visible(a.x,a.z)) continue
     const p = worldToScreen(w, a.x, a.z)
     drawables.push({ y: p.y, draw: () => drawActor(ctx, w, a, p.x, p.y) })
   }

@@ -27,7 +27,7 @@ export function astar(
   start: { tx: number; tz: number },
   goal: { tx: number; tz: number },
 ): { tx: number; tz: number }[] {
-  if (!walkable(tiles, width, height, goal.tx, goal.tz)) return []
+  if (!walkable(tiles, width, height, start.tx, start.tz) || !walkable(tiles, width, height, goal.tx, goal.tz)) return []
   const key = (tx: number, tz: number) => tz * width + tx
   const open: { tx: number; tz: number; f: number }[] = []
   const g = new Map<number, number>()

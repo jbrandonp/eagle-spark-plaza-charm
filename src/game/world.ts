@@ -91,6 +91,8 @@ export type Packet = {
   dirx: number
   dirz: number
   shape: "circle" | "line" | "tile"
+  launchProjectile?: boolean
+  persistAfterDeath?: boolean
   radius: number
   length: number
   width: number
@@ -175,6 +177,7 @@ export type World = {
   floorName: string
   mutator: string | null
   mutatorPrev: string | null
+  vow: boolean
   cleared: boolean[]
   gold: number
   stashGold: number
@@ -226,6 +229,7 @@ export type World = {
   edge: Set<string>
   dest: { x: number; z: number } | null
   targetId: string | null
+  targetDropId: string | null
   viewW: number
   viewH: number
   rng: Rng
@@ -375,6 +379,7 @@ export function createWorld(classId: ClassId, seed: number): World {
     floorName: "Cimetière de Veyre",
     mutator: null,
     mutatorPrev: null,
+    vow: false,
     cleared: [false, false, false, false, false],
     gold: 0,
     stashGold: 0,
@@ -426,6 +431,7 @@ export function createWorld(classId: ClassId, seed: number): World {
     edge: new Set(),
     dest: null,
     targetId: null,
+    targetDropId: null,
     viewW: 1280,
     viewH: 720,
     rng: makeRng(fnv1a32(`run:${seed}:${classId}`)),
@@ -454,6 +460,10 @@ export function enterTown(w: World) {
   w.floorIndex = 0
   w.floorName = "Cimetière de Veyre"
   w.mutator = null
+  w.vow = false
+  w.targetDropId = null
+  w.dest = null
+  w.targetId = null
   w.actors = []
   w.drops = []
   w.packets = []
@@ -496,13 +506,13 @@ export function nextDescent(w: World): { index: number; mutator: string | null }
   if (index < 1 || index > 4) return null
   return { index, mutator: floorMutator(w.seed, index) }
 }
-export function descend(w: World) {
+export function descend(w: World, vow = false) {
   if (w.overlay !== "descent" || (!w.town && !w.objectiveDead)) return
   const next = nextDescent(w)
   if (!next) return
   if (!w.town) w.cleared[w.floorIndex] = true
   w.overlay = "none"
-  enterFloor(w, next.index, next.mutator)
+  enterFloor(w, next.index, next.mutator, vow)
 }
 function rollMutator(w: World, floorIndex: number): string | null {
   return floorMutator(w.seed, floorIndex)
@@ -589,7 +599,8 @@ function spawnActor(w: World, plan: FloorPlan, s: FloorPlan["spawns"][number], f
   }
 }
 
-export function enterFloor(w: World, index: number, savedMutator?: string | null) {
+export function enterFloor(w: World, index: number, savedMutator?: string | null, vow = false) {
+  w.vow = vow
   const mut = savedMutator === undefined ? rollMutator(w, index) : savedMutator
   w.mutatorPrev = mut
   const plan = generateValidated(index, w.seed, mut)
@@ -621,6 +632,7 @@ export function enterFloor(w: World, index: number, savedMutator?: string | null
   w.locked = false
   w.dest = null
   w.targetId = null
+  w.targetDropId = null
   const bossRoom = plan.rooms.find((r) => r.kind === "boss")
   w.arena = bossRoom
     ? { x: bossRoom.x * TILE, z: bossRoom.z * TILE, w: bossRoom.w * TILE, h: bossRoom.h * TILE }
@@ -678,12 +690,42 @@ function blocked(w: World, x: number, z: number, radius: number): boolean {
 }
 
 function slide(w: World, x: number, z: number, dx: number, dz: number, r: number) {
-  let nx = x + dx
-  let nz = z + dz
-  if (!blocked(w, nx, nz, r)) return { x: nx, z: nz }
-  if (!blocked(w, x + dx, z, r)) return { x: x + dx, z }
-  if (!blocked(w, x, z + dz, r)) return { x, z: z + dz }
-  return { x, z }
+  const count = Math.max(1, Math.ceil(Math.hypot(dx, dz) / 0.25))
+  const sx = dx / count
+  const sz = dz / count
+  for (let i=0;i<count;i++) {
+    if (!blocked(w, x + sx, z + sz, r)) { x += sx; z += sz }
+    else if (!blocked(w, x + sx, z, r)) x += sx
+    else if (!blocked(w, x, z + sz, r)) z += sz
+  }
+  return {x,z}
+}
+
+type RouteCache = { tiles: Uint8Array; goal: string; path: {x:number;z:number}[]; refresh: number }
+const playerRoutes = new WeakMap<World, RouteCache>()
+function navigate(w: World, x: number, z: number, speed: number, dt: number) {
+  const p = w.player
+  const from = tileAt(p.x,p.z)
+  const to = tileAt(x,z)
+  const goal = `${to.tx}:${to.tz}`
+  let waypoint = {x,z}
+  let cached = playerRoutes.get(w)
+  if (!lineOfSight(w.tiles,w.mapW,w.mapH,from,to)) {
+    if (!cached || cached.tiles !== w.tiles || cached.goal !== goal || w.time >= cached.refresh) {
+      const route = astar(w.tiles,w.mapW,w.mapH,from,to).map(t=>center(t.tx,t.tz))
+      cached = {tiles:w.tiles,goal,path:route,refresh:w.time+0.25}
+      playerRoutes.set(w,cached)
+    }
+    while(cached.path[0] && Math.hypot(cached.path[0].x-p.x,cached.path[0].z-p.z)<0.18) cached.path.shift()
+    if (!cached.path.length) return {x:p.x,z:p.z}
+    waypoint = cached.path[0]!
+  }
+  const dx = waypoint.x-p.x
+  const dz = waypoint.z-p.z
+  const distance = Math.hypot(dx,dz)
+  if (distance < 0.001) return {x:p.x,z:p.z}
+  const move = Math.min(distance,speed*dt)/distance
+  return slide(w,p.x,p.z,dx*move,dz*move,0.38)
 }
 
 function held(w: World) {
@@ -753,10 +795,10 @@ function killActor(w: World, a: Actor) {
   }
   const dropIndex = w.dropN++
   const lootRng = makeRng(fnv1a32(`${w.seed}:${w.floorIndex}:${dropIndex}:${a.id}`))
-  const gold = Math.round(a.mlvl * lootRng.int(2, 5) * (w.mutator === "tithe" ? 1.4 : 1))
+  const gold = Math.round(a.mlvl * lootRng.int(2, 5) * (w.mutator === "tithe" ? 1.4 : 1) * (w.vow ? 1.25 : 1))
   w.drops.push({ id: `g${dropIndex}`, x: a.x, z: a.z, item: null, gold })
   const rolls = a.rank === "boss" ? 5 : a.rank === "guardian" ? 3 : a.rank === "elite" ? 2 : 1
-  const mf = clamp(d.mf + (w.mutator === "blood_moon" ? 20 : 0), 0, 150)
+  const mf = clamp(d.mf + (w.mutator === "blood_moon" ? 20 : 0) + (w.vow ? 25 : 0), 0, 150)
   for (let i = 0; i < rolls; i++) {
     const pItem = clamp((a.rank === "normal" ? 0.08 : a.rank === "elite" ? 0.45 : a.rank === "guardian" ? 0.8 : 1) * (1 + mf / 100), 0, 0.85)
     const milestone = a.rank === "guardian" && i === 0
@@ -779,6 +821,7 @@ function killActor(w: World, a: Actor) {
       t: 0,
       delay: 0.45,
       applied: false,
+      persistAfterDeath: true,
       x: a.x,
       z: a.z,
       dirx: 1,
@@ -854,9 +897,9 @@ function applyDamage(
 ) {
   const d = derive(w)
   if (opts.toPlayer) {
-    if (w.player.iframes > 0) return false
+    if (w.mode !== "play" || w.player.iframes > 0) return false
     const b = buffMod(w.player.statuses)
-    let raw = opts.amount
+    let raw = opts.amount * (w.vow && !w.town ? 1.2 : 1)
     if (opts.canMiss) {
       const ar = 20 + w.floorIndex * 6
       if (w.rng.next() > hitChance(ar, d.defense)) {
@@ -1028,6 +1071,7 @@ export function castSkill(w: World, slot: "primary" | "secondary" | "basic") {
   }
   const rank = p.ranks[id] ?? 0
   if (rank <= 0) return
+  if (skill.delivery === "projectile" && w.projs.length + skill.count > 32) return
   if (p.mana < skill.mana || p.stamina < skill.stamina) {
     say(w, p.mana < skill.mana ? "Pas assez de voix." : "Plus de souffle.")
     return
@@ -1556,7 +1600,7 @@ export function restartFloor(w: World) {
   w.mode = "play"
   w.gold = Math.floor(w.gold * 0.9)
   const idx = w.floorIndex || 1
-  enterFloor(w, idx, w.mutator)
+  enterFloor(w, idx, w.mutator, w.vow)
   say(w, "Même graine. Moins d’or. Les morts ont recommencé.")
 }
 
@@ -1580,7 +1624,10 @@ function enemyStep(w: World, a: Actor, dt: number) {
   if (a.dead) return
   const fear = sts.some((s) => s.fear > 0 && s.left > 0)
   const stun = sts.some((s) => s.stun > 0 && s.left > 0)
-  if (stun) return
+  if (stun && a.rank !== "boss") {
+    w.packets = w.packets.filter(pk => pk.from !== a.id || pk.persistAfterDeath)
+    return
+  }
   const p = w.player
   if (p.stealth > 0 && a.recover <= 0) a.aggro = false
   const dist = Math.hypot(p.x - a.x, p.z - a.z)
@@ -1598,6 +1645,7 @@ function enemyStep(w: World, a: Actor, dt: number) {
     return
   }
   if (fear) {
+    w.packets = w.packets.filter(pk => pk.from !== a.id || pk.persistAfterDeath)
     const dx = a.x - p.x
     const dz = a.z - p.z
     const m = Math.hypot(dx, dz) || 1
@@ -1662,27 +1710,20 @@ function enemyStep(w: World, a: Actor, dt: number) {
   }
   a.facing = faceToward(a.facing, p.x - a.x, p.z - a.z, dt)
   if (dist <= a.range && a.cd <= 0 && see) {
+    const active = new Set(w.packets.filter(pk => !pk.applied && !pk.persistAfterDeath).map(pk => pk.from))
+    if (active.size >= 8) return
     a.cd = a.telegraph + a.recoverT + 0.35
     a.recover = a.telegraph + a.recoverT
     if (a.attack === "projectile") {
       const dx = p.x - a.x
       const dz = p.z - a.z
       const m = Math.hypot(dx, dz) || 1
-      w.projs.push({
-        x: a.x,
-        z: a.z,
-        vx: (dx / m) * 9,
-        vz: (dz / m) * 9,
-        life: 1.4,
+      w.packets.push({
+        t: 0, delay: a.telegraph, applied: false, launchProjectile: true,
+        x: a.x, z: a.z, dirx: dx / m, dirz: dz / m, shape: "line",
+        radius: 0, length: a.range, width: 0.5,
         dmg: a.dmg[0] + w.rng.next() * (a.dmg[1] - a.dmg[0]),
-        type: a.dmgType,
-        pierce: 0,
-        hits: [],
-        from: a.id,
-        skillId: "",
-        status: null,
-        split: false,
-        friendly: false,
+        type: a.dmgType, from: a.id,
       })
     } else if (a.attack === "line") {
       const dx = p.x - a.x
@@ -1887,6 +1928,7 @@ export function step(w: World, dt: number) {
   w.motes = w.motes.filter((m) => m.t > 0)
   if (w.mode !== "play" || w.overlay !== "none") {
     w.player.speed = 0
+    w.edge.clear()
     w.click = null
     return
   }
@@ -1933,12 +1975,15 @@ export function step(w: World, dt: number) {
       const drop = w.drops.find((dr) => Math.hypot(dr.x - w.aimX, dr.z - w.aimZ) < 0.8)
       if (foe && Math.hypot(foe.x - w.aimX, foe.z - w.aimZ) < 1.2) {
         w.targetId = foe.id
+        w.targetDropId = null
         w.dest = null
       } else if (drop) {
         w.dest = { x: drop.x, z: drop.z }
+        w.targetDropId = drop.id
         w.targetId = null
       } else {
         w.dest = { x: w.aimX, z: w.aimZ }
+        w.targetDropId = null
         w.targetId = null
       }
     }
@@ -1963,6 +2008,7 @@ export function step(w: World, dt: number) {
   } else if (wish.mag > 0.05) {
     w.dest = null
     w.targetId = null
+    w.targetDropId = null
     const spd = d.move * moveMul
     const mv = slide(w, p.x, p.z, wish.x * spd * dt, wish.z * spd * dt, 0.38)
     mx = mv.x - p.x
@@ -1979,30 +2025,34 @@ export function step(w: World, dt: number) {
     } else {
       const dx = a.x - p.x
       const dz = a.z - p.z
-      const m = Math.hypot(dx, dz) || 1
       const spd = d.move * moveMul
-      const mv = slide(w, p.x, p.z, (dx / m) * spd * dt, (dz / m) * spd * dt, 0.38)
+      const mv = navigate(w, a.x, a.z, spd, dt)
       mx = mv.x - p.x
       mz = mv.z - p.z
       p.x = mv.x
       p.z = mv.z
-      p.facing = faceToward(p.facing, dx, dz, dt)
+      p.facing = faceToward(p.facing, mx, mz, dt)
     }
   } else if (w.dest) {
     const dx = w.dest.x - p.x
     const dz = w.dest.z - p.z
     const m = Math.hypot(dx, dz)
-    if (m < 0.2) w.dest = null
+    if (m < 0.2) {
+      const drop = w.drops.find(d => d.id === w.targetDropId)
+      if (drop) takeDrop(w, drop)
+      w.targetDropId = null
+      w.dest = null
+    }
     else {
       const spd = d.move * moveMul
-      const mv = slide(w, p.x, p.z, (dx / m) * spd * dt, (dz / m) * spd * dt, 0.38)
+      const mv = navigate(w, w.dest.x, w.dest.z, spd, dt)
       mx = mv.x - p.x
       mz = mv.z - p.z
       p.x = mv.x
       p.z = mv.z
-      p.facing = faceToward(p.facing, dx, dz, dt)
+      p.facing = faceToward(p.facing, mx, mz, dt)
       // Compare against the previous position, not the already updated player.
-      if (Math.hypot(mx, mz) < 0.0001 && m > 0.4) w.dest = null
+      if (Math.hypot(mx, mz) < 0.0001 && m > 0.4) { w.dest = null; w.targetDropId = null }
     }
   }
   p.speed = dt > 0 ? Math.hypot(mx, mz) / dt : 0
@@ -2031,9 +2081,16 @@ export function step(w: World, dt: number) {
   separate(w)
 
   for (const pk of w.packets) {
+    if (w.mode !== "play") return
+    const source = w.actors.find(a => a.id === pk.from)
+    if (source?.dead && !pk.persistAfterDeath) { pk.applied = true; pk.t = pk.delay + 1; continue }
     pk.t += dt
     if (!pk.applied && pk.t >= pk.delay) {
       pk.applied = true
+      if (pk.launchProjectile) {
+        if (w.projs.length < 32) w.projs.push({ x: pk.x, z: pk.z, vx: pk.dirx * 9, vz: pk.dirz * 9, life: 1.4, dmg: pk.dmg, type: pk.type, pierce: 0, hits: [], from: pk.from, skillId: "", status: null, split: false, friendly: false })
+        continue
+      }
       let hit = false
       if (pk.shape === "circle" || pk.shape === "tile") hit = inCircle(pk.x, pk.z, p.x, p.z, pk.radius)
       else hit = inLine(pk.x, pk.z, pk.dirx, pk.dirz, pk.length, pk.width, p.x, p.z)
@@ -2094,11 +2151,15 @@ export function step(w: World, dt: number) {
   w.zones = w.zones.filter((z) => z.life > 0)
 
   for (const pr of w.projs) {
+    if (w.mode !== "play") return
     pr.life -= dt
+    if (pr.life <= 0) continue
     pr.x += pr.vx * dt
     pr.z += pr.vz * dt
+    if (blocked(w, pr.x, pr.z, 0.08)) { pr.life = 0; continue }
     if (pr.friendly) {
       for (const a of w.actors) {
+        if (pr.life <= 0) break
         if (a.dead || pr.hits.includes(a.id)) continue
         if (Math.hypot(pr.x - a.x, pr.z - a.z) < a.radius + 0.25) {
           pr.hits.push(a.id)
@@ -2116,7 +2177,7 @@ export function step(w: World, dt: number) {
             skillId: pr.skillId,
           })
           if (hit && pr.status && !a.dead) addStatus(actorStatus(a), statusOf(pr.status, pr.type, w.player.ranks[pr.skillId] ?? 1))
-          if (hit && pr.split) {
+          if (hit && pr.split && w.projs.length < 32) {
             pr.split = false
             const ang = Math.atan2(-pr.vx, -pr.vz) + (18 * Math.PI) / 180
             w.projs.push({
@@ -2155,6 +2216,7 @@ export function step(w: World, dt: number) {
   w.projs = w.projs.filter((pr) => pr.life > 0)
 
   for (const t of w.traps) {
+    if (w.mode !== "play") return
     t.cd = Math.max(0, t.cd - dt)
     const c = tileWorld(t.tx, t.tz)
     if (t.cd <= 0 && Math.hypot(p.x - c.x, p.z - c.z) < 0.9) {
@@ -2248,6 +2310,7 @@ export type SaveBlob = {
   cleared: boolean[]
   questDone: boolean
   mutatorPrev: string | null
+  vow?: boolean
   rngState?: number
   dropN?: number
   stashGold?: number
@@ -2272,6 +2335,7 @@ export function toSave(w: World): SaveBlob {
     cleared: w.cleared,
     questDone: w.questDone,
     mutatorPrev: w.mutatorPrev,
+    vow: w.vow,
     rngState: w.rng.state(),
     dropN: w.dropN,
     stashGold: w.stashGold,
@@ -2288,7 +2352,7 @@ export function applySave(data: SaveBlob): World {
   w.questDone = data.questDone
   w.mutatorPrev = data.mutatorPrev
   if (data.floorIndex <= 0) enterTown(w)
-  else enterFloor(w, data.floorIndex, data.mutatorPrev)
+  else enterFloor(w, data.floorIndex, data.mutatorPrev, data.vow ?? false)
   if (data.floorIndex > 0 && data.floor) {
     const f = data.floor
     w.tiles = Uint8Array.from(f.tiles)

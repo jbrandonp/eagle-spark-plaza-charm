@@ -188,10 +188,10 @@ export function buildFallback(floorIndex: number): FloorPlan {
   for (let i = 0; i < 5; i++) {
     const room: Room = {
       id: i,
-      x: 6 + i * 8,
-      z: 20,
-      w: 6,
-      h: 6,
+      x: 3 + i * 8,
+      z: floorIndex === 4 && i === 4 ? 18 : 20,
+      w: floorIndex === 4 && i === 4 ? 11 : 6,
+      h: floorIndex === 4 && i === 4 ? 11 : 6,
       kind: i === 0 ? "start" : i === 4 ? "boss" : "combat",
     }
     rooms.push(room)
@@ -450,7 +450,7 @@ export function generateFloor(
     } else if (room.kind === "boss") {
       push({
         stableId: `${floorIndex}:${room.id}:boss`,
-        enemyId: def.boss ? "mournful_sacristan" : rng.pick(def.foes),
+        enemyId: def.boss ? "mournful_sacristan" : floorIndex === 2 ? "crypt_bat" : floorIndex === 3 ? "ash_cultist" : "bone_thrall",
         rank: def.boss ? "boss" : "guardian",
         tx: c.tx,
         tz: c.tz,

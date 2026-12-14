@@ -23,6 +23,7 @@ export type Derived = {
   dmin: number
   dmax: number
   uniques: string[]
+  activeSlots: string[]
   str: number
   dex: number
   int: number
@@ -118,6 +119,7 @@ export function derive(w: World): Derived {
     dmin: wb?.dmg?.[0] ?? 2,
     dmax: wb?.dmg?.[1] ?? 4,
     uniques,
+    activeSlots: pieces.map(p => p.slot),
     ...attr,
   }
 }

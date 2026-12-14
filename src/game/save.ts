@@ -65,7 +65,7 @@ export function validSave(v: unknown): v is SaveBlob {
   return record(v) && safeTree(v) && v.version === 1 && own(CLASSES,v.classId) && integer(v.seed,1) && integer(v.floorIndex,0,4) &&
     integer(v.gold) && Array.isArray(v.cleared) && v.cleared.length === 5 && v.cleared.every(bool) && bool(v.questDone) &&
     (v.mutatorPrev === null || MUTATORS.some(m=>m.id===v.mutatorPrev)) &&
-    (v.rngState === undefined || integer(v.rngState,0,0xffffffff)) && (v.dropN === undefined || integer(v.dropN)) &&
+    (v.vow === undefined || bool(v.vow)) && (v.rngState === undefined || integer(v.rngState,0,0xffffffff)) && (v.dropN === undefined || integer(v.dropN)) &&
     (v.stashGold === undefined || integer(v.stashGold)) && (v.floor === undefined || floor(v.floor)) && player(v.player)
 }
 function canonical(v: unknown): string {
