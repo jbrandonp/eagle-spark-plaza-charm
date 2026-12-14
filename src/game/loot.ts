@@ -8,6 +8,15 @@ function iid() {
   return `it${seq.toString(36)}`
 }
 
+/** Reserve legacy item IDs before creating new loot after loading a save. */
+export function reserveItemIds(items: readonly (Item | null)[]) {
+  for (const item of items) {
+    if (!item || !/^it[0-9a-z]+$/.test(item.iid)) continue
+    const value = Number.parseInt(item.iid.slice(2), 36)
+    if (Number.isSafeInteger(value) && value < Number.MAX_SAFE_INTEGER - 1) seq = Math.max(seq, value)
+  }
+}
+
 const WEIGHTS: Record<string, number[]> = {
   normal: [70, 26, 4, 0, 0],
   elite: [20, 55, 22, 3, 0],
@@ -24,20 +33,20 @@ export function rollRarity(rng: Rng, rank: string, mf: number): Rarity {
   let r = rng.next() * sum
   for (let i = 0; i < w.length; i++) {
     r -= w[i]!
-    if (r <= 0) return ORDER[i]!
+    if (r < 0 && w[i]! > 0) return ORDER[i]!
   }
   return "normal"
 }
 
 function tierFor(ilvl: number) {
-  return ilvl < 6 ? 0 : 1
+  return ilvl < 6 ? 0 : ilvl < 12 ? 1 : 2
 }
 
-function rollAffix(rng: Rng, ilvl: number, families: Set<string>, kind?: "prefix" | "suffix") {
+function rollAffix(rng: Rng, ilvl: number, families: Set<string>, kind?: "prefix" | "suffix", tierBonus = 0) {
   const pool = AFFIXES.filter((a) => !families.has(a.family) && (!kind || a.kind === kind))
   if (!pool.length) return null
   const aff = rng.pick(pool)
-  const t = aff.tiers[Math.min(tierFor(ilvl), aff.tiers.length - 1)]!
+  const t = aff.tiers[Math.min(tierFor(ilvl) + tierBonus, aff.tiers.length - 1)]!
   families.add(aff.family)
   return { id: aff.id, value: rng.int(t[0], t[1]) }
 }
@@ -51,7 +60,7 @@ export function rollItem(rng: Rng, ilvl: number, rarity: Rarity, uniqueId: strin
   const affixes: { id: string; value: number }[] = []
   const families = new Set<string>()
   const add = (kind?: "prefix" | "suffix") => {
-    const a = rollAffix(rng, ilvl, families, kind)
+    const a = rollAffix(rng, ilvl, families, kind, rarity === "epic" ? 1 : 0)
     if (a) affixes.push(a)
   }
   if (rarity === "magic") {

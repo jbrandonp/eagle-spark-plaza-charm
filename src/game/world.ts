@@ -14,7 +14,7 @@ import {
   xpToNext,
 } from "./data"
 import { generateValidated, tileWorld, type FloorPlan } from "./dungeon"
-import { makeStarter, rollItem, rollRarity, sellValue } from "./loot"
+import { makeStarter, reserveItemIds, rollItem, rollRarity, sellValue } from "./loot"
 import { astar, center, lineOfSight, tileAt } from "./path"
 import { fnv1a32, makeRng, type Rng } from "./rng"
 import type { ClassId, DamageType, Item, Rarity, SkillDef, StatusInst } from "./types"
@@ -685,8 +685,8 @@ function spawnActor(w: World, plan: FloorPlan, s: FloorPlan["spawns"][number], f
   }
 }
 
-export function enterFloor(w: World, index: number) {
-  const mut = rollMutator(w, index)
+export function enterFloor(w: World, index: number, savedMutator?: string | null) {
+  const mut = savedMutator === undefined ? rollMutator(w, index) : savedMutator
   w.mutatorPrev = mut
   const plan = generateValidated(index, w.seed, mut)
   w.town = false
@@ -1628,7 +1628,7 @@ export function restartFloor(w: World) {
   w.mode = "play"
   w.gold = Math.floor(w.gold * 0.9)
   const idx = w.floorIndex || 1
-  enterFloor(w, idx)
+  enterFloor(w, idx, w.mutator)
   say(w, "Même graine. Moins d’or. Les morts ont recommencé.")
 }
 
@@ -2292,6 +2292,9 @@ export type SaveBlob = {
   cleared: boolean[]
   questDone: boolean
   mutatorPrev: string | null
+  rngState?: number
+  dropN?: number
+  stashGold?: number
   player: Omit<Player, "swing" | "speed" | "hurt" | "lunge" | "dodgeT" | "iframes">
 }
 
@@ -2312,6 +2315,9 @@ export function toSave(w: World): SaveBlob {
     cleared: w.cleared,
     questDone: w.questDone,
     mutatorPrev: w.mutatorPrev,
+    rngState: w.rng.state(),
+    dropN: w.dropN,
+    stashGold: w.stashGold,
     player,
   }
 }
@@ -2324,9 +2330,15 @@ export function applySave(data: SaveBlob): World {
   w.questDone = data.questDone
   w.mutatorPrev = data.mutatorPrev
   if (data.floorIndex <= 0) enterTown(w)
-  else enterFloor(w, data.floorIndex)
-  w.player.x = data.player.x
-  w.player.z = data.player.z
+  else enterFloor(w, data.floorIndex, data.mutatorPrev)
+  // Floor initialization resets resources. Restore saved values afterwards.
+  Object.assign(w.player, data.player)
+  w.camX = w.player.x
+  w.camZ = w.player.z
+  if (data.rngState !== undefined) w.rng = makeRng(data.rngState)
+  w.dropN = data.dropN ?? 0
+  w.stashGold = data.stashGold ?? 0
+  reserveItemIds([...w.player.inv, ...w.player.stash, ...Object.values(w.player.equip)])
   return w
 }
 
