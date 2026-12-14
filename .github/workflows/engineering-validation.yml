@@ -19,7 +19,37 @@ jobs:
           node-version: '24'
           cache: npm
       - run: npm ci
-      - run: npm run typecheck
+        id: deps
       - run: npm run test:game
+        if: steps.deps.outcome == 'success'
       - run: npm test
+        if: always() && steps.deps.outcome == 'success'
+      # TanStack generates routeTree.gen during the Vite build.
       - run: npm run build:dev
+        id: build
+        if: always() && steps.deps.outcome == 'success'
+      - run: npm run typecheck
+        if: always() && steps.build.outcome == 'success'
+  godot:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install official Godot 4.4.1
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          base=https://github.com/godotengine/godot/releases/download/4.4.1-stable
+          archive=Godot_v4.4.1-stable_linux.x86_64.zip
+          curl -fsSL --retry 3 "$base/$archive" -o "$archive"
+          curl -fsSL --retry 3 "$base/SHA512-SUMS.txt" -o SHA512-SUMS.txt
+          grep -F "$archive" SHA512-SUMS.txt | sha512sum -c -
+          unzip -q "$archive"
+          chmod +x Godot_v4.4.1-stable_linux.x86_64
+          mkdir -p "$RUNNER_TEMP/godot-bin"
+          mv Godot_v4.4.1-stable_linux.x86_64 "$RUNNER_TEMP/godot-bin/godot"
+          echo "$RUNNER_TEMP/godot-bin" >> "$GITHUB_PATH"
+      - run: godot --headless --path godot --editor --import --quit
+      - run: godot --headless --path godot --script res://tests/run.gd
+      - run: godot --headless --path godot --quit-after 3

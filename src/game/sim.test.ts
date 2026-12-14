@@ -3,7 +3,7 @@ import test from "node:test"
 import { hitChance, mitigate } from "./combat"
 import { xpToNext } from "./data"
 import { generateValidated } from "./dungeon"
-import { hashTiles, makeRng } from "./rng"
+import { hashTiles, makeRng, fnv1a32 } from "./rng"
 import { rollItem, reserveItemIds, makeStarter, rollRarity } from "./loot"
 import { AFFIX_MAP } from "./data"
 import { applySave, createWorld, enterFloor, restartFloor, toSave } from "./world"
@@ -115,4 +115,8 @@ test("snapshot retains defeated enemies, opened chests and explored tiles", () =
 test("RNG can restore the zero state exactly", () => {
   assert.equal(makeRng(0, true).state(), 0)
   assert.equal(makeRng(0, true).next(), 1013904223 / 4294967296)
+})
+
+test("loot seed fixture is stable across versions", () => {
+  assert.equal(fnv1a32("1:1:0:1:0:0"), 2477061190)
 })
