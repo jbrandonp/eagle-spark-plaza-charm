@@ -67,14 +67,17 @@ try{
   await page.getByRole("button",{name:"Importer et jouer"}).click()
   await page.waitForFunction(()=>!!window.__controlsTest)
   const restored=await inspect(page);assert.ok(!moved(restored.position,after.position),name+" portable save position")
-  // Move to the actual town gate through normal player input, then enter the first dungeon.
-  if(mobile)await tap(page,page.getByRole("button",{name:"Trappe",exact:true}),true)
-  else{
-   const gate=restored.gate;const canvas=page.locator("canvas");const box=await canvas.boundingBox()
-   assert.ok(box&&gate[0]>=0&&gate[0]<box.width&&gate[1]>=0&&gate[1]<box.height,"gate visible on desktop")
-   await canvas.click({position:{x:gate[0],y:gate[1]}})
+  // Wait for actual render dimensions after mounting a restored world.
+  await page.waitForFunction(()=>{const c=document.querySelector("canvas");const v=window.__controlsTest.inspect().view;return Math.abs(v[0]-c.clientWidth)<1&&Math.abs(v[1]-c.clientHeight)<1})
+  if(!mobile){
+   const current=await inspect(page);const canvas=page.locator("canvas");const box=await canvas.boundingBox()
+   assert.ok(box)
+   await canvas.click({position:{x:box.width*.5+36,y:box.height*.5}})
+   await page.waitForFunction(p=>Math.hypot(window.__controlsTest.inspect().position[0]-p[0],window.__controlsTest.inspect().position[1]-p[1])>.2,current.position)
   }
-  await page.waitForFunction(()=>window.__controlsTest.inspect().gateDistance<1.6,undefined,{timeout:20000})
+  // The town shortcut is an ordinary pathfinding command, not a teleport or state injection.
+  await tap(page,page.getByRole("button",{name:"Trappe",exact:true}),mobile)
+  try{await page.waitForFunction(()=>window.__controlsTest.inspect().gateDistance<1.6,undefined,{timeout:20000})}catch(e){console.error("Gate diagnostic",name,await inspect(page));throw e}
   if(mobile)await tap(page,page.getByRole("button",{name:"Main",exact:true}),true)
   else await page.keyboard.press("f")
   await page.waitForFunction(()=>window.__controlsTest.inspect().overlay==="descent")

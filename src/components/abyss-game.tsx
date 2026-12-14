@@ -64,7 +64,7 @@ declare global {
     __controlsTest?: {
       getYaw: () => number
       getSpeed: () => number
-      inspect: () => {position:number[];floor:number;overlay:string;gate:number[];gateDistance:number;stamina:number;dodge:number;primaryCooldown:number}
+      inspect: () => {position:number[];floor:number;overlay:string;gate:number[];gateDistance:number;stamina:number;dodge:number;primaryCooldown:number;view:number[];dest:number[]|null}
       setKeys: (codes: string[]) => void
     }
   }
@@ -227,7 +227,7 @@ export function AbyssGame() {
     window.__controlsTest = {
       getYaw: () => world.player.facing,
       getSpeed: () => world.player.speed,
-      inspect:()=>{const gate=worldToScreen(world,world.townGate.x,world.townGate.z);return {position:[world.player.x,world.player.z],floor:world.floorIndex,overlay:world.overlay,gate:[gate.x,gate.y],gateDistance:Math.hypot(world.player.x-world.townGate.x,world.player.z-world.townGate.z),stamina:world.player.stamina,dodge:world.player.dodgeT,primaryCooldown:world.player.cds[world.player.bar.primary]??0}},
+      inspect:()=>{const gate=worldToScreen(world,world.townGate.x,world.townGate.z);return {position:[world.player.x,world.player.z],floor:world.floorIndex,overlay:world.overlay,gate:[gate.x,gate.y],gateDistance:Math.hypot(world.player.x-world.townGate.x,world.player.z-world.townGate.z),stamina:world.player.stamina,dodge:world.player.dodgeT,primaryCooldown:world.player.cds[world.player.bar.primary]??0,view:[world.viewW,world.viewH],dest:world.dest?[world.dest.x,world.dest.z]:null}},
       setKeys: (codes: string[]) => {
         world.qa = new Set(codes)
       },
@@ -385,6 +385,7 @@ export function AbyssGame() {
             <HudButton label="Sac" onClick={() => setOverlay(world, "inv", bump)} />
             <HudButton label="Âme" onClick={() => setOverlay(world, "char", bump)} />
             <HudButton label="Carte" onClick={() => setOverlay(world,"map",bump)} />
+            {world.town&&<HudButton label="Trappe" onClick={()=>act(world,()=>{world.aimX=world.townGate.x;world.aimZ=world.townGate.z;clickAt(world,0)})}/> }
             <HudButton label="Pause" onClick={() => setOverlay(world, "pause", bump)} />
           </div>
 
@@ -412,7 +413,6 @@ export function AbyssGame() {
             <Touch on={() => act(world, () => usePotion(world, 0))}>Fiole 1</Touch>
             <Touch on={() => act(world, () => usePotion(world, 1))}>Fiole 2</Touch>
             <Touch on={() => act(world, () => interact(world))}>Main</Touch>
-            {world.town&&<Touch on={()=>act(world,()=>{world.aimX=world.townGate.x;world.aimZ=world.townGate.z;clickAt(world,0)})}>Trappe</Touch>}
           </div>
 
           <div

@@ -33,6 +33,7 @@ const Presentation=preload("res://scripts/presentation_settings.gd")
 const WebHost=preload("res://scripts/web_host.gd")
 var touch_controls:Node2D
 var web_qa_clock:float=0.0
+var web_qa_buttons:Dictionary={}
 var presentation:Dictionary={}
 var settings_panel:PanelContainer
 var camera_impulse:float=0.0
@@ -154,6 +155,7 @@ func _ready()->void:
 		button.text=action[0]
 		button.pressed.connect(menu_action.bind(action[1]))
 		actions.add_child(button)
+		if WebHost.qa_enabled():web_qa_buttons[action[1]]=button
 	skills_panel=PanelContainer.new()
 	skills_panel.position=Vector2(24,245)
 	ui.add_child(skills_panel)
@@ -589,7 +591,9 @@ func _physics_process(delta:float)->void:
 		web_qa_clock+=delta
 		if web_qa_clock>=0.25:
 			web_qa_clock=0.0
-			WebHost.qa_report({"scene":"expedition","class":sim.class_id,"floor":sim.floor_index,"position":[sim.pos.x,sim.pos.y],"touch":touch_controls.qa_positions() if touch_controls!=null else {}})
+			var controls:Dictionary={}
+			for key in web_qa_buttons:controls[key]=WebHost.normalized_center(web_qa_buttons[key])
+			WebHost.qa_report({"scene":"expedition","class":sim.class_id,"floor":sim.floor_index,"position":[sim.pos.x,sim.pos.y],"stamina":sim.stamina,"primary_cd":sim.primary_cd,"dodges":sim.run_dodges,"message":sim.message,"buttons":controls,"touch":touch_controls.qa_positions() if touch_controls!=null else {}})
 	if benchmark_driver!=null:
 		benchmark_driver.step(sim,delta)
 		if visual_floor!=sim.floor_index:rebuild_floor()
