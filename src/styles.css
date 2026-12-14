@@ -1,0 +1,61 @@
+@import "tailwindcss";
+
+@theme {
+  --color-bg: #0e0c10;
+  --color-surface: #1c1614;
+  --color-surface-2: #2a221c;
+  --color-fg: #efe6d6;
+  --color-muted: #a89888;
+  --color-blood: #8f2d2d;
+  --color-gold: #d4a017;
+  --color-line: #3a3028;
+  --font-display: "Cormorant Garamond", Georgia, serif;
+  --font-sans: "Outfit", system-ui, sans-serif;
+  --radius-sm: 2px;
+}
+
+@layer base {
+  html,
+  body,
+  #root {
+    height: 100%;
+  }
+  body {
+    margin: 0;
+    background: var(--color-bg);
+    color: var(--color-fg);
+    font-family: var(--font-sans);
+  }
+  button:not(:disabled),
+  [role="button"]:not(:disabled) {
+    cursor: pointer;
+  }
+}
+
+@utility panel {
+  background: color-mix(in srgb, var(--color-surface) 92%, transparent);
+  border: 1px solid var(--color-line);
+  color: var(--color-fg);
+}
+
+@utility btn {
+  min-height: 44px;
+  padding: 0.55rem 0.9rem;
+  border: 1px solid var(--color-line);
+  background: var(--color-surface-2);
+  color: var(--color-fg);
+  font: 500 0.95rem/1 var(--font-sans);
+  border-radius: var(--radius-sm);
+}
+
+@utility btn-blood {
+  background: var(--color-blood);
+  border-color: var(--color-blood);
+  color: var(--color-fg);
+}
+
+@utility btn-gold {
+  background: transparent;
+  border-color: var(--color-gold);
+  color: var(--color-gold);
+}

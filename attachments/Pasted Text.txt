@@ -1,0 +1,147 @@
+Document de conception complet pour un ARPG isométrique inspiré de Diablo 1, modernisé et optimisé pour une implémentation via Muse (Meta Muse / Muse Code).
+Ce document fournit une spécification exhaustive : vision, design de jeu, architecture technique, plan d’implémentation, systèmes détaillés, assets, pipeline de production et indications précises destinées à être transmises directement à un agent coding comme Muse Code (ou l’agent personnel Muse). L’objectif est de produire un jeu supérieur à Diablo 1 sur les plans de la profondeur systémique, de la génération procédurale, de la fluidité de combat, de la progression et de la présentation visuelle, tout en restant réalisable par un agent agentique capable de générer du code, des assets 3D et des systèmes complets.
+1. Vision et positionnement
+Titre de travail : Shadows of the Abyss (ou titre définitif à définir).
+Pitch : Action-RPG isométrique sombre dans lequel le joueur descend dans des donjons générés procéduralement, combat des hordes, collecte un butin profondément customisable et progresse via un système de compétences et d’équipement riche. Le jeu conserve l’atmosphère oppressante et le rythme de Diablo 1 tout en y ajoutant :
+	•	Une génération de niveaux plus intelligente et plus variée.
+	•	Un système de combat plus fluide et plus tactique (esquives, positions, combos légers).
+	•	Une progression de personnage plus expressive (arbres de compétences non linéaires + synergies d’équipement).
+	•	Un butin plus intéressant (affixes dynamiques, sets, crafting avancé).
+	•	Une présentation visuelle moderne (isométrique 2.5D ou 3D légère avec éclairage dynamique).
+	•	Des systèmes de qualité de vie absents de Diablo 1 (carte claire, filtres de butin, sauvegarde continue, accessibilité).
+Cible de plateforme : PC (Windows/Linux/macOS) en premier, avec possibilité web ou export ultérieur. Moteur recommandé pour Muse Code : Godot 4.x (excellent support isométrique, open-source, génération de code aisée) ou Unity (si l’agent dispose déjà de l’écosystème). Godot est privilégié pour la transparence et la légèreté.
+Durée de campagne principale : 8–15 heures pour une première run, avec fort potentiel de rejouabilité via les modes Nightmare / Hell et les seed de donjons.
+2. Game Design Document (GDD) – Systèmes principaux
+2.1 Structure de progression
+	•	Classes de départ (3 ou 4) : Guerrier (mélée pure + tank), Mage (zone + contrôle), Archer/Rogue (distance + mobilité), éventuellement un hybride occultiste.
+	•	Attributs primaires : Force, Dextérité, Intelligence, Vitalité, Énergie (ou équivalent moderne).
+	•	Arbres de compétences : 3–4 branches par classe, avec nœuds passifs et actifs. Déblocage progressif + respec limité.
+	•	Niveaux : 1 à 50 (ou 60). Expérience provenant des monstres, des quêtes et des objectifs secondaires.
+	•	Difficultés : Normal → Nightmare → Hell (avec scaling d’ennemis, de butin et de mécanismes).
+2.2 Combat
+	•	Vue isométrique fixe ou légèrement dynamique.
+	•	Contrôles : clic gauche pour se déplacer / attaquer de base, clic droit pour compétence principale, touches numériques ou barre de compétences pour les sorts.
+	•	Systèmes ajoutés par rapport à Diablo 1 :
+	◦	Esquive (roll ou sidestep avec i-frames courts).
+	◦	Positionnement tactique (backstab, high ground léger, zones de contrôle).
+	◦	Combos simples et chaînage de compétences.
+	◦	Système de ressources multiples (mana + stamina ou énergie de classe).
+	•	Feedback : nombres de dégâts flottants, écrans de hit, sons percutants, caméra shake subtil.
+2.3 Génération de donjons
+	•	Algorithme hybride : BSP (Binary Space Partitioning) + room-and-corridor + règles de placement d’objets et de densités de monstres.
+	•	Types de niveaux : caves organiques, donjons maçonnés, cryptes, laboratoires, zones ouvertes semi-extérieures.
+	•	Éléments dynamiques : pièges, leviers, portes secrètes, salles spéciales (trésors, boss mini, événements).
+	•	Boss de fin de niveau ou de zone avec phases et mécaniques lisibles.
+	•	Seed reproductible pour partage et rejouabilité.
+2.4 Butin et économie
+	•	Raretés : Normal, Magique, Rare, Épique, Légendaire, Set.
+	•	Affixes : pool large avec tags (feu, glace, poison, etc.) et synergies.
+	•	Crafting : forge, enchantement, fusion d’objets, extraction d’affixes.
+	•	Inventaire : grille classique + filtres intelligents + tri automatique.
+	•	Or et monnaies secondaires (essences, fragments de set).
+2.5 Quêtes et narration
+	•	Quête principale linéaire mais non intrusive (objectifs clairs par acte).
+	•	Quêtes secondaires générées ou semi-procédurales.
+	•	Lore diffusé via textes, objets, PNJ et environnement (pas de cinématiques longues obligatoires).
+	•	3 à 4 actes avec progression de l’atmosphère (surface → profondeurs → abîme).
+2.6 Interface et qualité de vie
+	•	HUD minimaliste mais informatif (vie, mana, compétences, minimap).
+	•	Carte complète avec annotations.
+	•	Options d’accessibilité (daltonisme, taille de texte, vitesse de jeu, auto-loot partiel).
+	•	Sauvegarde continue + checkpoints.
+	•	Mode hors-ligne prioritaire.
+3. Architecture technique
+3.1 Stack recommandée
+	•	Moteur : Godot 4.3+ (GDScript + C# optionnel pour les parties critiques).
+	•	Langage principal : GDScript pour la rapidité de prototypage par l’agent ; C# pour les systèmes de performance (pathfinding, génération).
+	•	Rendu : Isométrique 2.5D (sprites ou modèles 3D bas-poly avec caméra orthographique) ou full 3D isométrique.
+	•	Génération procédurale : scripts dédiés + noise (FastNoiseLite) + BSP.
+	•	Pathfinding : NavigationServer2D/3D de Godot.
+	•	Physique : intégrée (pour projectiles et collisions).
+	•	Sauvegarde : JSON ou Resource Godot + versioning.
+	•	Audio : AudioStreamPlayer + bus de mixage (musique dynamique, SFX).
+	•	Assets : génération via Muse Image / Muse 3D (textured meshes) + import automatisé.
+3.2 Architecture logicielle (couches)
+	1	Core : GameManager (état global, scène, difficulté), TimeManager, EventBus (signaux découplés).
+	2	Entity : Player, Enemy, Projectile, Item, Interactable (héritage + composition via composants).
+	3	Systems :
+	◦	CombatSystem (calculs de dégâts, critiques, résistances).
+	◦	LootSystem (tables de butin pondérées, affixes).
+	◦	ProgressionSystem (XP, niveaux, compétences).
+	◦	DungeonGenerator (génération + population).
+	◦	InventorySystem (grille, équipement, crafting).
+	◦	QuestSystem.
+	4	Data : ScriptableObjects / Resources Godot pour stats, tables de butin, arbres de compétences, dialogues.
+	5	UI : CanvasLayer + contrôles séparés (HUD, inventaire, carte, menus).
+	6	Persistence : SaveManager avec checksum et versioning.
+Patterns : Entity-Component (léger), Observer via signaux Godot, Factory pour les ennemis et objets, State Machine pour les IA et le joueur.
+3.3 Structure de projet recommandée
+res://
+├── assets/ (sprites, modèles 3D, audio, fonts)
+├── data/ (ressources .tres : items, skills, enemies, loot tables)
+├── scenes/
+│   ├── main_menu.tscn
+│   ├── game_world.tscn
+│   ├── player.tscn
+│   ├── enemies/
+│   ├── ui/
+│   └── levels/ (templates de salles)
+├── scripts/
+│   ├── core/
+│   ├── systems/
+│   ├── entities/
+│   ├── generators/
+│   └── ui/
+└── autoload/ (singletons)
+4. Plan d’implémentation par phases (prêt pour Muse Code)
+Phase 0 – Setup (1–2 sessions agent) Création du projet Godot, structure de dossiers, autoloads de base, scène de test isométrique, contrôles de déplacement basiques.
+Phase 1 – Prototype jouable (MVP)
+	•	Joueur avec déplacement, attaque de base, collision.
+	•	Génération d’un niveau simple (salle + couloirs).
+	•	Ennemis basiques avec IA de poursuite et attaque.
+	•	Système de vie/mana et mort.
+	•	Butin minimal (or + 1–2 objets). Livrable : une run complète d’un petit donjon.
+Phase 2 – Systèmes de profondeur
+	•	Classes et compétences.
+	•	Inventaire et équipement.
+	•	Loot tables avancées + affixes.
+	•	Progression et sauvegarde.
+	•	Génération de donjons plus riche (pièges, salles spéciales).
+Phase 3 – Contenu et polish
+	•	Plusieurs types de niveaux et boss.
+	•	Quêtes et narration légère.
+	•	UI complète + options.
+	•	Audio et feedback.
+	•	Difficultés multiples.
+	•	Optimisations (pooling d’objets, culling).
+Phase 4 – Étendue et rejouabilité
+	•	Mode Nightmare/Hell.
+	•	Crafting.
+	•	Événements procéduraux.
+	•	Équilibrage via données.
+	•	Packaging et export.
+Indications pour l’agent Muse Code :
+	•	Toujours commencer par un plan détaillé (fichier markdown ou commentaire) avant d’écrire du code.
+	•	Utiliser des composants réutilisables et des Resources.
+	•	Tester chaque système isolément (scènes de test).
+	•	Générer les assets 3D via les capacités Muse 3D lorsque disponibles (ennemis, décors, objets).
+	•	Maintenir une documentation inline et un fichier CHANGELOG.
+	•	Prioriser la lisibilité et la modularité pour les itérations suivantes.
+5. Assets et pipeline
+	•	Visuels : style dark fantasy semi-réaliste ou stylisé (inspiré de Diablo 1/2 modernisé). Palette sombre avec accents de couleur magique.
+	•	Génération : prompts structurés pour Muse Image / Muse 3D (personnages, props, tilesets isométriques ou modèles bas-poly).
+	•	Animation : spritesheets ou animations 3D simples (idle, walk, attack, death, cast).
+	•	Audio : musique ambiante oppressive + SFX percutants (générables ou bibliothèques libres).
+	•	Pipeline : agent génère → import automatique → intégration dans les Resources.
+6. Risques et mitigations
+	•	Complexité de la génération procédurale → commencer simple (BSP) puis itérer.
+	•	Équilibrage combat/butin → tables de données facilement éditables.
+	•	Performance en hordes → object pooling + limitation de densités.
+	•	Scope creep → strict respect des phases et MVP d’abord.
+	•	Dépendance à l’agent → documenter chaque décision et garder des checkpoints de code.
+7. Prochaines actions immédiates
+	1	Valider le moteur (Godot recommandé) et le titre.
+	2	Définir précisément les 3–4 classes et les premiers arbres de compétences.
+	3	Préparer un prompt maître pour Muse Code contenant ce document + l’ordre de phases.
+	4	Lancer la Phase 0 et produire un premier build jouable minimal.
+Ce document constitue la spécification complète. Il peut être copié tel quel (ou extrait par sections) dans Muse / Muse Code pour lancer la génération et l’implémentation itérative. Si vous souhaitez des précisions sur un sous-système (exemple de code GDScript pour le générateur de donjons, tables de butin détaillées, arbres de compétences complets, prompts d’assets, etc.), indiquez-le et je les fournirai immédiatement.
