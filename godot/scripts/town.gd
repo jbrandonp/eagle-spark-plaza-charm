@@ -1,6 +1,7 @@
 extends Node3D
 ## Veyre hub and native game entry.
 const Movement = preload("res://scripts/sim/movement.gd")
+const WebHost=preload("res://scripts/web_host.gd")
 var player: CharacterBody3D
 var camera: Camera3D
 var camera_offset: Vector3
@@ -14,6 +15,7 @@ var resume_button:Button
 var overwrite:ConfirmationDialog
 
 func _ready() -> void:
+	WebHost.configure_window(get_window())
 	var args:=OS.get_cmdline_user_args()
 	if args.has("--benchmark") or args.has("--smoke-expedition"):
 		Game.class_id=&"ashen";Game.run_seed=12;Game.resume_requested=false
@@ -81,6 +83,9 @@ func _ready() -> void:
 	overwrite=ConfirmationDialog.new();overwrite.title="Remplacer cette expédition ?";overwrite.dialog_text="La nouvelle partie remplacera l’emplacement sélectionné lors de sa sauvegarde.";overwrite.confirmed.connect(confirm_new_run);ui.add_child(overwrite)
 	var controls:=Label.new();controls.text="ZQSD / WASD • N : départ • F9 : reprise\nF/G : laboratoires de développement";menu.add_child(controls)
 	var quit_button:=Button.new();quit_button.text="Quitter";quit_button.pressed.connect(func():get_tree().quit());menu.add_child(quit_button)
+	if WebHost.qa_enabled():
+		await get_tree().process_frame
+		WebHost.qa_report({"scene":"town","new_game":WebHost.normalized_center(new_game)})
 
 func select_class(id:String)->void:
 	Game.class_id=StringName(id)
@@ -133,10 +138,10 @@ func _physics_process(delta: float) -> void:
 	if Input.is_action_just_pressed("lab_expedition"):
 		new_run()
 		return
-	if Input.is_action_just_pressed("lab_dungeon"):
+	if not WebHost.is_web() and Input.is_action_just_pressed("lab_dungeon"):
 		get_tree().change_scene_to_file("res://scenes/dungeon_lab.tscn")
 		return
-	if Input.is_action_just_pressed("interact"):
+	if not WebHost.is_web() and Input.is_action_just_pressed("interact"):
 		get_tree().change_scene_to_file("res://scenes/combat_lab.tscn")
 		return
 	var axis := Vector2(Input.get_axis("move_left", "move_right"), Input.get_axis("move_back", "move_forward"))

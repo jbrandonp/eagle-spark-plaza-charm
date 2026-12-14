@@ -30,6 +30,9 @@ var audio:Node
 var vfx:Node3D
 var benchmark_driver:Node
 const Presentation=preload("res://scripts/presentation_settings.gd")
+const WebHost=preload("res://scripts/web_host.gd")
+var touch_controls:Node2D
+var web_qa_clock:float=0.0
 var presentation:Dictionary={}
 var settings_panel:PanelContainer
 var camera_impulse:float=0.0
@@ -66,6 +69,7 @@ func box(parent:Node3D,size:Vector3,color:Color)->MeshInstance3D:
 	return figure(parent,mesh,color)
 
 func _ready()->void:
+	WebHost.configure_window(get_window())
 	sim=Expedition.new(data("campaign"),data("balance"),data("design_v3"),data("classes"),data("floors"),String(Game.class_id),Game.run_seed)
 	sim.lore_data=data("lore")
 	sim.story=data("story")
@@ -141,8 +145,9 @@ func _ready()->void:
 	status=Label.new()
 	status.position=Vector2(24,126)
 	ui.add_child(status)
-	var actions:=HBoxContainer.new()
+	var actions:Container=HFlowContainer.new() if WebHost.is_web() else HBoxContainer.new()
 	actions.position=Vector2(24,200)
+	if WebHost.is_web():actions.size.x=1200
 	ui.add_child(actions)
 	for action in [["Équiper le meilleur","equip"],["+ Sort 1","primary"],["+ Sort 2","secondary"],["Serment du fer","vow"],["Sauver","save"],["Charger","load"],["Musique","music"],["SFX","sfx"],["Talents","talents"],["Sac","bag"],["Carte","map"],["Journal","journal"],["Suite / Épreuve","continue"],["Options","settings"]]:
 		var button:=Button.new()
@@ -169,7 +174,7 @@ func _ready()->void:
 	bag_panel.hide()
 	map_panel=preload("res://scripts/map_view.gd").new()
 	map_panel.sim=sim
-	map_panel.position=Vector2(1300,40)
+	map_panel.position=Vector2(maxf(24,get_viewport().get_visible_rect().size.x-500),40) if WebHost.is_web() else Vector2(1300,40)
 	map_panel.size=Vector2(480,480)
 	ui.add_child(map_panel)
 	map_panel.hide()
@@ -182,6 +187,10 @@ func _ready()->void:
 	journal_panel.add_child(journal_text)
 	journal_panel.hide()
 	build_settings(ui)
+	if WebHost.is_web():
+		for panel in [skills_panel,bag_panel,journal_panel,settings_panel]:panel.position.y=300
+		if WebHost.touch_available():
+			touch_controls=preload("res://scripts/touch_controls.gd").new();ui.add_child(touch_controls)
 	if Game.resume_requested:
 		Game.resume_requested=false
 		load_run()
@@ -565,8 +574,22 @@ func camera_follow(delta:float)->void:
 		shake=Vector3(sin(visual_clock*83.0),cos(visual_clock*71.0),0)*camera_impulse
 	camera.position=camera.position.lerp(player.position+camera_offset,1.0-exp(-delta/0.12))+shake*delta*12.0
 
+func touch_aim()->Vector2:
+	var result:Vector2=sim.pos+sim.facing*5
+	var distance:float=8.0
+	for e in sim.enemies:
+		var d:float=sim.pos.distance_to(e["pos"])
+		if float(e["hp"])>0 and d<distance and sim.clear_line(sim.pos,e["pos"]):distance=d;result=e["pos"]
+	return result
+
 func _physics_process(delta:float)->void:
 	visual_dt=delta
+	if touch_controls!=null:touch_controls.set_active(not (skills_panel.visible or bag_panel.visible or journal_panel.visible or settings_panel.visible))
+	if WebHost.qa_enabled():
+		web_qa_clock+=delta
+		if web_qa_clock>=0.25:
+			web_qa_clock=0.0
+			WebHost.qa_report({"scene":"expedition","class":sim.class_id,"floor":sim.floor_index,"position":[sim.pos.x,sim.pos.y],"touch":touch_controls.qa_positions() if touch_controls!=null else {}})
 	if benchmark_driver!=null:
 		benchmark_driver.step(sim,delta)
 		if visual_floor!=sim.floor_index:rebuild_floor()
@@ -594,7 +617,11 @@ func _physics_process(delta:float)->void:
 		elif Vector2(wish.x,wish.z).length()>0.1:aim=sim.pos+Vector2(wish.x,wish.z)*8
 		else:aim=sim.pos+sim.facing*8
 		pad_basic=Input.is_joy_button_pressed(pad,JOY_BUTTON_X)
-	sim.tick(delta,Vector2(wish.x,wish.z),aim,pad_basic or (Input.is_action_pressed("basic_attack") and Input.is_physical_key_pressed(KEY_SHIFT)),Input.is_action_just_pressed("skill_primary"),Input.is_action_just_pressed("skill_secondary"),Input.is_action_just_pressed("dodge"))
+	var touch_attack:bool=Input.is_action_pressed("touch_basic")
+	var touch_primary:bool=Input.is_action_just_pressed("touch_primary")
+	var touch_secondary:bool=Input.is_action_just_pressed("touch_secondary")
+	if touch_attack or touch_primary or touch_secondary:aim=touch_aim()
+	sim.tick(delta,Vector2(wish.x,wish.z),aim,touch_attack or pad_basic or (Input.is_action_pressed("basic_attack") and Input.is_physical_key_pressed(KEY_SHIFT)),touch_primary or Input.is_action_just_pressed("skill_primary"),touch_secondary or Input.is_action_just_pressed("skill_secondary"),Input.is_action_just_pressed("dodge"))
 	if Input.is_action_just_pressed("potion_1"):sim.potion(0)
 	if Input.is_action_just_pressed("potion_2"):sim.potion(1)
 	if Input.is_action_just_pressed("interact"):
