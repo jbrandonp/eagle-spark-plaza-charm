@@ -1,0 +1,17 @@
+:root{color-scheme:dark;font-family:system-ui,sans-serif;background:#141015;color:#f0e5d5}
+*{box-sizing:border-box}[hidden]{display:none!important}
+html,body{height:100%;margin:0;overscroll-behavior:none}
+#launcher,#loading{width:min(560px,100%);margin:auto;padding:clamp(16px,5vw,36px);max-height:100dvh;overflow:auto}
+.eyebrow{letter-spacing:.18em;color:#d4a765;font-size:12px}
+h1{font-family:Georgia,serif;font-size:clamp(30px,7vw,50px);margin:12px 0}
+#launcher button,#loading button,#gamebar button{font:inherit;min-height:44px;border:1px solid #8e6e45;background:#30251d;color:#f5e3c9;padding:8px 14px;border-radius:4px;cursor:pointer}
+#launcher button,#loading button{display:block;width:100%;margin:12px 0}
+#launcher p{line-height:1.45}#launcher details{margin-top:20px;border-top:1px solid #594735;padding-top:12px}
+#progress{width:100%;height:18px;accent-color:#c49b62}
+#game{height:100%;height:100dvh;display:flex;flex-direction:column;padding-top:env(safe-area-inset-top);padding-bottom:env(safe-area-inset-bottom);background:#100d12}
+#gamebar{flex:none;display:flex;align-items:center;justify-content:space-between;gap:8px;padding:2px max(8px,env(safe-area-inset-right)) 2px max(8px,env(safe-area-inset-left));background:#221b1d;font-size:12px}
+#gamebar button{font-size:12px;padding:4px 10px}
+#stage{flex:1;min-height:0;position:relative;overflow:hidden}
+#stage>#canvas,#stage>#root{display:block;width:100%;height:100%;touch-action:none}
+#stage>.sota-root,#stage #root .sota-root{height:100%!important;max-height:100%!important}
+#loading{position:fixed;inset:0;z-index:10;background:#141015;max-height:none;display:flex;flex-direction:column;justify-content:center}
