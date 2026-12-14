@@ -2094,6 +2094,7 @@ export function step(w: World, dt: number) {
   }
   if (edge.has("KeyF")) interact(w)
   edge.clear()
+  if(w.overlay!=="none"||w.mode!=="play")return
 
   const wish = wishFrom(keys, w.joyX, w.joyY)
   let mx = 0
@@ -2491,7 +2492,7 @@ export function applySave(data: SaveBlob): World {
   w.dropN = data.dropN ?? 0
   w.stashGold = data.stashGold ?? 0
   w.metrics = data.metrics ? {...data.metrics} : freshMetrics()
-  w.loreSeen = data.loreSeen ? [...data.loreSeen] : []
+  w.loreSeen = data.loreSeen ? [...new Set(data.loreSeen.filter(id=>!!LORE_MAP[id]))] : []
   reserveItemIds([...w.player.inv, ...w.player.stash, ...Object.values(w.player.equip), ...w.drops.map(d => d.item)])
   return w
 }

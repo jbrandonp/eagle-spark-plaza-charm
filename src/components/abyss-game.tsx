@@ -247,7 +247,7 @@ export function AbyssGame() {
     <main className="relative h-dvh w-full overflow-hidden bg-bg text-fg">
       <canvas
         ref={canvasRef}
-        className="absolute inset-0 h-full w-full touch-none"
+        className="absolute inset-0 h-full w-full touch-none" aria-label="Vue du donjon de Veyre"
         onContextMenu={(e) => e.preventDefault()}
         onPointerDown={(e) => {
           const w = worldRef.current
@@ -273,8 +273,8 @@ export function AbyssGame() {
       />
 
       {screen === "title" && (
-        <section className="absolute inset-0 flex flex-col bg-bg">
-          <div className="mx-auto flex w-full max-w-3xl flex-1 flex-col justify-end gap-6 px-5 pb-8">
+        <section className="absolute inset-0 flex flex-col overflow-y-auto bg-bg">
+          <div className="mx-auto flex w-full max-w-3xl flex-1 flex-col justify-start gap-4 px-5 py-5 sm:justify-end sm:gap-6 sm:pb-8">
             <p className="font-display text-gold text-lg tracking-wide">Descente de Veyre</p>
             <h1 className="font-display text-5xl leading-none sm:text-7xl">Ombres de l’Abîme</h1>
             <p className="max-w-xl text-muted">
@@ -355,7 +355,7 @@ export function AbyssGame() {
           </div>
 
           <div className="pointer-events-none absolute bottom-3 left-1/2 flex -translate-x-1/2 gap-2">
-            <SkillChip label="Clic" name={SKILL_MAP[world.player.bar.primary]?.name ?? "—"} cd={world.player.cds[world.player.bar.primary] ?? 0} />
+            <SkillChip label="Clic droit" name={SKILL_MAP[world.player.bar.primary]?.name ?? "—"} cd={world.player.cds[world.player.bar.primary] ?? 0} />
             <SkillChip label="E" name={SKILL_MAP[world.player.bar.secondary]?.name ?? "—"} cd={world.player.cds[world.player.bar.secondary] ?? 0} />
           </div>
 

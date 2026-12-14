@@ -27,3 +27,7 @@ into a Godot project or assume proprietary tools are portable.
    lighting, effects and audio; profile and playtest each replacement.
 
 No production deployment or main-branch merge is implied by these changes.
+
+## Current QA scope
+
+See QA_V3.md for automated and manual acceptance, GAME_DESIGN_V3.md for design changes. The Godot combat laboratory has passed headless validation; production dungeons, player skill trees, inventory and persistence still need a native implementation. Browser V3.1 has new mechanics, presentation, audio and narrative, but requires full human runs and visual/audio review.

@@ -27,15 +27,15 @@ function item(v: unknown): boolean {
 }
 function status(v: unknown): boolean {
   return record(v) && text(v.id) && oneOf(v.type, damageTypes) &&
-    numericFields(v, ["left","tick","tickAcc","dps","slow","taken","armor","dmg","as","move","stun","fear"])
+    numericFields(v, ["left","tick","tickAcc","dps","slow","taken","armor","dmg","as","move","stun","fear"]) && finite(v.tick) && v.tick>0
 }
 const slots = ["weapon","offhand","helm","chest","gloves","boots","amulet","ring","ring2"]
 const playerNumbers = ["x","z","facing","hp","mana","stamina","stamPause","level","xp","unspent","skillPoints","potionCd","dodgeX","dodgeZ","stealth","bell"]
 const playerKeys = [...playerNumbers,"attrs","ranks","bar","equip","inv","stash","potions","cds","statuses","shred"]
 function player(v: unknown): boolean {
   if (!record(v) || !Object.keys(v).every(k => playerKeys.includes(k)) || !numericFields(v, playerNumbers)) return false
-  if (!integer(v.level, 1) || !record(v.attrs) || !numericFields(v.attrs, ["str","dex","int","vit","nrg"])) return false
-  if (!record(v.ranks) || !Object.entries(v.ranks).every(([k,n]) => own(SKILL_MAP,k) && integer(n))) return false
+  if (!integer(v.level, 1, 30) || !record(v.attrs) || !numericFields(v.attrs, ["str","dex","int","vit","nrg"])) return false
+  if (!record(v.ranks) || !Object.entries(v.ranks).every(([k,n]) => own(SKILL_MAP,k) && integer(n,0,5))) return false
   if (!record(v.bar) || !own(SKILL_MAP,v.bar.primary) || !own(SKILL_MAP,v.bar.secondary)) return false
   if (!record(v.equip) || !slots.every(k => item((v.equip as Record<string, unknown>)[k]))) return false
   if (!Array.isArray(v.inv) || v.inv.length !== 40 || !v.inv.every(item) || !Array.isArray(v.stash) || v.stash.length !== 60 || !v.stash.every(item)) return false
