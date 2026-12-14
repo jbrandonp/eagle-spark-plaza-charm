@@ -17,6 +17,12 @@
       "basic_mana": 0,
       "rear_stamina": 5,
       "rear_damage_multiplier": 1.2
+    },
+    "vigile": {
+      "basic_stamina": 2,
+      "basic_mana": 3,
+      "rear_stamina": 0,
+      "rear_damage_multiplier": 1
     }
   },
   "iron_vow": {

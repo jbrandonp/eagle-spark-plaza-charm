@@ -75,7 +75,7 @@ func _initialize() -> void:
 			check(objectives==1,"native unique objective")
 			check(plan["spawns"].size()<=40,"native spawn cap")
 	var campaign:Dictionary=JSON.parse_string(FileAccess.get_file_as_string("res://data/campaign.json"))
-	for selected in ["ashen","lector","nightwire"]:
+	for selected in ["ashen","lector","nightwire","vigile"]:
 		var run:=Expedition.new(campaign,balance,design,classes,floors,selected,12)
 		check(run.floor_index==1 and run.hp==run.max_hp,"native expedition starts")
 		check(run.enemies.size()>0,"native expedition populated")
@@ -103,7 +103,7 @@ func _initialize() -> void:
 		malformed["floor"]=99
 		check(not restored.restore(malformed),"native invalid snapshot rejected")
 	var catalog:Dictionary=Expedition.Catalog.read_catalog()
-	check(catalog["skills"].size()==36 and catalog["affixes"].size()==17 and catalog["bases"].size()==17 and catalog["uniques"].size()==3,"native catalog counts")
+	check(catalog["skills"].size()==42 and catalog["affixes"].size()==17 and catalog["bases"].size()==17 and catalog["uniques"].size()==3,"native catalog counts")
 	var item_rng:=RandomNumberGenerator.new()
 	item_rng.seed=42
 	for i in range(1000):
@@ -134,7 +134,7 @@ func _initialize() -> void:
 	check(retry.xp==xp_before and retry.kills==kills_before and retry.drops.size()==drops_before,"no death farming; pending rewards preserved")
 	retry.attribute_points=3
 	check(retry.allocate_attribute("vit") and retry.gear["attrs"]["vit"]==15,"native attribute allocation")
-	for selected in ["ashen","lector","nightwire"]:
+	for selected in ["ashen","lector","nightwire","vigile"]:
 		var combat_run:=Expedition.new(campaign,balance,design,classes,floors,selected,12)
 		combat_run.level=7;combat_run.skill_points=40;combat_run.allocated={"str":20,"dex":20,"int":20};combat_run.refresh_gear()
 		for s in catalog["skills"]:
@@ -266,12 +266,12 @@ func _initialize() -> void:
 	check(saver.decode("x".repeat(4*1024*1024+1)).is_empty(),"oversized save rejected")
 	var relic_run:=Expedition.new(campaign,balance,design,classes,floors,"ashen",22)
 	relic_run.level=7;relic_run.gold=500;relic_run.essence=100
-	for base_id in ["helm_iron","chest_iron","gloves_hide"]:
+	for relic_base in ["helm_iron","chest_iron","gloves_hide"]:
 		var item:=Expedition.Catalog.make_item(catalog,item_rng,2,7)
-		item["baseId"]=base_id;item["name"]=base_id
+		item["baseId"]=relic_base;item["name"]=relic_base
 		relic_run.inventory.append(item)
-		check(relic_run.inscribe_item(relic_run.inventory.size()-1,"ward"),"forge sigil "+base_id)
-		check(relic_run.equip_item(relic_run.inventory.size()-1),"equip sigil "+base_id)
+		check(relic_run.inscribe_item(relic_run.inventory.size()-1,"ward"),"forge sigil "+relic_base)
+		check(relic_run.equip_item(relic_run.inventory.size()-1),"equip sigil "+relic_base)
 	check(relic_run.gear["sets"].get("ward",0)==3,"three active pieces")
 	check(relic_run.gold==290 and relic_run.essence==64,"sigil recipe cost")
 	var forged_copy:=Expedition.new(campaign,balance,design,classes,floors,"ashen",22)

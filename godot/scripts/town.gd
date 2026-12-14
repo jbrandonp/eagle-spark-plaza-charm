@@ -72,7 +72,7 @@ func _ready() -> void:
 	var title:=Label.new();title.text="SHADOWS OF THE ABYSS";title.add_theme_font_size_override("font_size",32);menu.add_child(title)
 	var subtitle:=Label.new();subtitle.text="VEYRE • LES REGISTRES DES MORTS";subtitle.modulate=Color("#d4af75");menu.add_child(subtitle)
 	class_label=Label.new();menu.add_child(class_label);select_class(String(Game.class_id))
-	for pair in [["ashen","Cendrier — force et rempart"],["lector","Liseuse — sceaux et maléfices"],["nightwire","Fil-de-nuit — lame et alchimie"]]:
+	for pair in [["ashen","Cendrier — force et rempart"],["lector","Liseuse — sceaux et maléfices"],["nightwire","Fil-de-nuit — lame et alchimie"],["vigile","Vigile — masse et givre"]]:
 		var button:=Button.new();button.text=pair[1];button.pressed.connect(select_class.bind(pair[0]));menu.add_child(button)
 	slots=OptionButton.new();menu.add_child(slots)
 	for index in range(SaveManager.SLOT_COUNT):
@@ -97,7 +97,7 @@ func _ready() -> void:
 func select_class(id:String)->void:
 	Game.class_id=StringName(id)
 	if avatar!=null:avatar.configure(id)
-	if class_label!=null:class_label.text="Classe sélectionnée : "+str({"ashen":"Cendrier","lector":"Liseuse","nightwire":"Fil-de-nuit"}[id])
+	if class_label!=null:class_label.text="Classe sélectionnée : "+str({"ashen":"Cendrier","lector":"Liseuse","nightwire":"Fil-de-nuit","vigile":"Vigile"}[id])
 
 func open_transfer()->void:
 	if is_instance_valid(transfer):return
@@ -153,6 +153,7 @@ func _physics_process(delta: float) -> void:
 	if Input.is_action_just_pressed("potion_1"):select_class("ashen")
 	if Input.is_action_just_pressed("potion_2"):select_class("lector")
 	if Input.is_physical_key_pressed(KEY_3) and Game.class_id!=&"nightwire":select_class("nightwire")
+	if Input.is_physical_key_pressed(KEY_4) and Game.class_id!=&"vigile":select_class("vigile")
 	if Input.is_action_just_pressed("load") and not SaveManager.read_slot().is_empty():
 		resume_run()
 		return

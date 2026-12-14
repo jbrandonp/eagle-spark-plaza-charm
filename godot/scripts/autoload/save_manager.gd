@@ -33,7 +33,7 @@ func decode(raw:String)->Dictionary:
 	if not payload is String or payload.length()>4*1024*1024 or not envelope.get("checksum") is String or payload.sha256_text()!=envelope.get("checksum"):return {}
 	var result:Variant=JSON.parse_string(payload)
 	if not result is Dictionary:return {}
-	if not result.get("class") is String or result["class"] not in ["ashen","lector","nightwire"]:return {}
+	if not result.get("class") is String or result["class"] not in ["ashen","lector","nightwire","vigile"]:return {}
 	if not result.get("seed") is String or not result["seed"].is_valid_int():return {}
 	return result
 
@@ -75,7 +75,7 @@ func validated_sim(snapshot:Dictionary)->RefCounted:
 	if snapshot.is_empty():return null
 	var cls:Variant=snapshot.get("class")
 	var seed:Variant=snapshot.get("seed")
-	if not cls is String or cls not in ["ashen","lector","nightwire"] or not seed is String or not seed.is_valid_int():return null
+	if not cls is String or cls not in ["ashen","lector","nightwire","vigile"] or not seed is String or not seed.is_valid_int():return null
 	var data:Dictionary={}
 	for name in ["campaign","balance","design_v3","classes","floors","lore","story"]:
 		data[name]=JSON.parse_string(FileAccess.get_file_as_string("res://data/"+name+".json"))

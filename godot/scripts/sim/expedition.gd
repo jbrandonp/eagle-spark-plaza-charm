@@ -140,7 +140,7 @@ func _init(campaign:Dictionary, combat:Dictionary, traits:Dictionary, class_data
 	selected_skills=catalog["starter"][class_id].duplicate()
 	for id in selected_skills:ranks[id]=1
 	for base in catalog["bases"]:
-		if base["id"]=={"ashen":"axe_crude","lector":"staff_ash","nightwire":"dagger_wire"}[class_id]:
+		if base["id"]==c["weapon"]:
 			equipment["weapon"]={"baseId":base["id"],"name":base["name"],"rarity":0,"ilvl":1,"affixes":[],"uniqueId":"","power":1.0}
 	refresh_gear()
 	load_floor(1)
@@ -346,7 +346,7 @@ func kill_enemy(e:Dictionary)->void:
 		var rarity:int=roll_rarity(rank)
 		if rank=="guardian":rarity=maxi(2,rarity)
 		if rank=="boss":rarity=4
-		var preferred:String={"ashen":"ashen_bell","lector":"unwritten_page","nightwire":"hem_thread"}[class_id] if rank=="boss" else ""
+		var preferred:String={"ashen":"ashen_bell","lector":"unwritten_page","nightwire":"hem_thread","vigile":"ashen_bell"}[class_id] if rank=="boss" else ""
 		var item:=Catalog.make_item(catalog,rng,rarity,level+floor_index,preferred)
 		drops.append({"pos":Vector2(e["pos"])+Vector2(0.35,0),"gold":0,"rarity":rarity,"power":1.0,"name":item["name"],"item":item})
 	if rank=="guardian" or rank=="boss":finish_objective(e)

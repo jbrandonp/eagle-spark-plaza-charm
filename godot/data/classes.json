@@ -52,5 +52,23 @@
     "weapon": "dagger_wire",
     "primary": "night_knife",
     "secondary": "night_cut"
+  },
+  "vigile": {
+    "base_hp": 62,
+    "hp_per_vit": 3.3,
+    "base_mana": 40,
+    "mana_per_nrg": 2.7,
+    "base_ar": 36,
+    "move": 4.5,
+    "attrs": {
+      "str": 14,
+      "dex": 11,
+      "int": 12,
+      "vit": 12,
+      "nrg": 11
+    },
+    "weapon": "mace_bell",
+    "primary": "vigile_rebuke",
+    "secondary": "vigile_lantern"
   }
 }

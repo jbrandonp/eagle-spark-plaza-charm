@@ -4,7 +4,11 @@ const SLOTS = ["weapon","offhand","helm","chest","gloves","boots","amulet","ring
 const Relics=preload("res://scripts/sim/relics.gd")
 
 static func read_catalog()->Dictionary:
-	return JSON.parse_string(FileAccess.get_file_as_string("res://data/catalog.json"))
+	var result:Dictionary=JSON.parse_string(FileAccess.get_file_as_string("res://data/catalog.json"))
+	var extra:Dictionary=JSON.parse_string(FileAccess.get_file_as_string("res://data/native_classes.json"))
+	result["skills"].append_array(extra["skills"])
+	result["starter"].merge(extra["starter"])
+	return result
 
 static func by_id(rows:Array,id:String)->Dictionary:
 	for row in rows:

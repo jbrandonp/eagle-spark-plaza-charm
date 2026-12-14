@@ -123,6 +123,42 @@
       "ias": 0,
       "unlock": 7,
       "price": 80
+    },
+    {
+      "classId": "vigile",
+      "tree": "Bastion",
+      "id": "vigile_bastion",
+      "name": "Porte-registre",
+      "condition": "",
+      "damage": 0,
+      "armor": 24,
+      "ias": 0,
+      "unlock": 7,
+      "price": 80
+    },
+    {
+      "classId": "vigile",
+      "tree": "Lanterne",
+      "id": "vigile_lumiere",
+      "name": "Porte-lanterne",
+      "condition": "cold",
+      "damage": 0.17,
+      "armor": 0,
+      "ias": 0,
+      "unlock": 7,
+      "price": 80
+    },
+    {
+      "classId": "vigile",
+      "tree": "Verdict",
+      "id": "vigile_juge",
+      "name": "Juge des morts",
+      "condition": "physical",
+      "damage": 0.14,
+      "armor": 0,
+      "ias": 0.04,
+      "unlock": 7,
+      "price": 80
     }
   ]
 }
