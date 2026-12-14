@@ -1,3 +1,7 @@
+# Target selection — read first
+
+For Meta Muse Spaces or generic standalone browser delivery, **follow [MUSE_IMPORT.md](MUSE_IMPORT.md)**. The `muse/` client and the Godot Web preset are the supported portable targets; reuse them without rewriting gameplay. The historical Grok-specific scaffold below is only for the existing Grok deployment. It does not apply to Muse or the standalone export. No changes to the Grok deployment are needed for Muse.
+
 # App Builder Workspace
 
 **The single source of truth** for the App Builder sandbox contract. You are

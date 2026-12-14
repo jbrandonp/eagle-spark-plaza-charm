@@ -67,23 +67,31 @@ try{
   await page.getByRole("button",{name:"Importer et jouer"}).click()
   await page.waitForFunction(()=>!!window.__controlsTest)
   const restored=await inspect(page);assert.ok(!moved(restored.position,after.position),name+" portable save position")
-  // The actual town gate lies south-east in world space. Click the canvas on its projection.
-  const gate=restored.gate;const canvas=page.locator("canvas");const box=await canvas.boundingBox()
-  assert.ok(box)
-  // Mobile may have the gate under HUD; use keyboard for deterministic walk to gate as an additional input path.
-  // This is a genuine game input sequence, not a direct state mutation.
-  if(!mobile&&gate[0]>=0&&gate[0]<box.width&&gate[1]>=0&&gate[1]<box.height){
+  // Move to the actual town gate through normal player input, then enter the first dungeon.
+  if(mobile)await tap(page,page.getByRole("button",{name:"Trappe",exact:true}),true)
+  else{
+   const gate=restored.gate;const canvas=page.locator("canvas");const box=await canvas.boundingBox()
+   assert.ok(box&&gate[0]>=0&&gate[0]<box.width&&gate[1]>=0&&gate[1]<box.height,"gate visible on desktop")
    await canvas.click({position:{x:gate[0],y:gate[1]}})
-   await page.waitForTimeout(3000)
-   await page.keyboard.press("f")
-   const overlay=(await inspect(page)).overlay
-   if(overlay==="descent"){await page.getByRole("button",{name:"Descendre",exact:true}).click();await page.waitForFunction(()=>window.__controlsTest.inspect().floor===1)}
   }
-  if(mobile){const stamina=(await inspect(page)).stamina;await tap(page,page.getByRole("button",{name:"Esquive",exact:true}),true);await page.waitForTimeout(100);assert.ok((await inspect(page)).stamina<stamina,name+" dodge")}
+  await page.waitForFunction(()=>window.__controlsTest.inspect().gateDistance<1.6,undefined,{timeout:20000})
+  if(mobile)await tap(page,page.getByRole("button",{name:"Main",exact:true}),true)
+  else await page.keyboard.press("f")
+  await page.waitForFunction(()=>window.__controlsTest.inspect().overlay==="descent")
+  await tap(page,page.getByRole("button",{name:"Descendre",exact:true}),mobile)
+  await page.waitForFunction(()=>window.__controlsTest.inspect().floor===1)
+  const stamina=(await inspect(page)).stamina
+  if(mobile)await tap(page,page.getByRole("button",{name:"Esquive",exact:true}),true)
+  else await page.keyboard.press("Space")
+  await page.waitForFunction(s=>window.__controlsTest.inspect().stamina<s-5,stamina)
+  await page.waitForTimeout(700)
+  if(mobile)await tap(page,page.getByRole("button",{name:"Sort",exact:true}),true)
+  else await page.locator("canvas").click({button:"right",position:{x:viewport.width*.5,y:viewport.height*.5}})
+  await page.waitForFunction(()=>window.__controlsTest.inspect().primaryCooldown>0,undefined,{timeout:5000})
   await page.screenshot({path:out+"/"+name+"-play.png"})
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1),false)
   assert.deepEqual(network,[],name+" external requests");assert.deepEqual(errors,[],name+" runtime errors")
-  report.push({name,engine,movement:true,saveTransfer:true,inventoryMapCharacter:true,touch:mobile,externalRequests:network.length})
+  report.push({name,engine,movement:true,saveTransfer:true,inventoryMapCharacter:true,dungeon:true,skill:true,dodge:true,touch:mobile,externalRequests:network.length})
   await context.close()
  }
  // Restricted storage host: localStorage throws, game remains usable and can export.

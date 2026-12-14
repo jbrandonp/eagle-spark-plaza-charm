@@ -15,6 +15,7 @@ import {
   xpToNext,
 } from "@/game/data"
 import { describeAffix } from "@/game/loot"
+import { lineOfSight,tileAt } from "@/game/path"
 import { CLASS_TRAITS, FLOOR_INTENT, maxSkillRank, skillUnlockLevel } from "@/game/design"
 import { decodeSave, encodeSave } from "@/game/save"
 import { parseSettings, SETTINGS_KEY } from "@/game/settings"
@@ -63,7 +64,7 @@ declare global {
     __controlsTest?: {
       getYaw: () => number
       getSpeed: () => number
-      inspect: () => {position:number[];floor:number;overlay:string;gate:number[];stamina:number;dodge:number}
+      inspect: () => {position:number[];floor:number;overlay:string;gate:number[];gateDistance:number;stamina:number;dodge:number;primaryCooldown:number}
       setKeys: (codes: string[]) => void
     }
   }
@@ -226,7 +227,7 @@ export function AbyssGame() {
     window.__controlsTest = {
       getYaw: () => world.player.facing,
       getSpeed: () => world.player.speed,
-      inspect:()=>{const gate=worldToScreen(world,world.townGate.x,world.townGate.z);return {position:[world.player.x,world.player.z],floor:world.floorIndex,overlay:world.overlay,gate:[gate.x,gate.y],stamina:world.player.stamina,dodge:world.player.dodgeT}},
+      inspect:()=>{const gate=worldToScreen(world,world.townGate.x,world.townGate.z);return {position:[world.player.x,world.player.z],floor:world.floorIndex,overlay:world.overlay,gate:[gate.x,gate.y],gateDistance:Math.hypot(world.player.x-world.townGate.x,world.player.z-world.townGate.z),stamina:world.player.stamina,dodge:world.player.dodgeT,primaryCooldown:world.player.cds[world.player.bar.primary]??0}},
       setKeys: (codes: string[]) => {
         world.qa = new Set(codes)
       },
@@ -277,6 +278,7 @@ export function AbyssGame() {
           clickAt(w, e.button)
         }}
         onPointerMove={(e) => {
+          if(e.pointerType==="touch")return
           const w = worldRef.current
           const c = canvasRef.current
           if (!w || !c) return
@@ -403,13 +405,14 @@ export function AbyssGame() {
           )}
 
           <div className="sota-touch-actions absolute right-3 bottom-16 flex flex-col gap-2 md:hidden" aria-label="Commandes tactiles">
-            <Touch on={() => act(world, () => castSkill(world, "basic"))}>Frappe</Touch>
-            <Touch on={() => act(world, () => requestSkill(world, "primary"))}>Sort</Touch>
-            <Touch on={() => act(world, () => requestSkill(world, "secondary"))}>Geste</Touch>
+            <Touch on={() => act(world, () => {aimForTouch(world);castSkill(world,"basic")})}>Frappe</Touch>
+            <Touch on={() => act(world, () => {aimForTouch(world);requestSkill(world,"primary")})}>Sort</Touch>
+            <Touch on={() => act(world, () => {aimForTouch(world);requestSkill(world,"secondary")})}>Geste</Touch>
             <Touch on={() => act(world, () => world.edge.add("Space"))}>Esquive</Touch>
             <Touch on={() => act(world, () => usePotion(world, 0))}>Fiole 1</Touch>
             <Touch on={() => act(world, () => usePotion(world, 1))}>Fiole 2</Touch>
             <Touch on={() => act(world, () => interact(world))}>Main</Touch>
+            {world.town&&<Touch on={()=>act(world,()=>{world.aimX=world.townGate.x;world.aimZ=world.townGate.z;clickAt(world,0)})}>Trappe</Touch>}
           </div>
 
           <div
@@ -569,6 +572,11 @@ function setOverlay(w: World, id: World["overlay"], bump: (fn: (n: number) => nu
 function close(w: World, bump: (fn: (n: number) => number) => void) {
   w.overlay = "none"
   bump((n) => n + 1)
+}
+function aimForTouch(w:World){
+  const p=w.player;let distance=8;let x=p.x-Math.sin(p.facing)*4,z=p.z-Math.cos(p.facing)*4
+  for(const a of w.actors){if(a.dead)continue;const d=Math.hypot(a.x-p.x,a.z-p.z);const t=tileAt(a.x,a.z);if(d<distance&&w.revealed[t.tz*w.mapW+t.tx]&&lineOfSight(w.tiles,w.mapW,w.mapH,tileAt(p.x,p.z),t)){distance=d;x=a.x;z=a.z}}
+  w.aimX=x;w.aimZ=z
 }
 function act(w: World, fn: () => void) {
   if (w.overlay !== "none" || w.mode !== "play") return

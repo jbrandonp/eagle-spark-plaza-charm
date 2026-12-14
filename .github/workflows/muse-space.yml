@@ -124,8 +124,8 @@ jobs:
           name: muse-native-qa
           path: qa-artifacts/
   publish-canvas-handoff:
-    needs: [canvas-double-check]
-    if: github.ref == 'refs/heads/engineering/stabilization'
+    needs: [canvas-double-check, godot-web]
+    if: always() && needs.canvas-double-check.result == 'success' && github.ref == 'refs/heads/engineering/stabilization'
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -135,6 +135,11 @@ jobs:
         with:
           name: muse-canvas-single-file
           path: ${{ runner.temp }}/muse-ready
+      - uses: actions/download-artifact@v4
+        if: needs.godot-web.result == 'success'
+        with:
+          name: muse-godot-full-campaign
+          path: ${{ runner.temp }}/muse-ready/full
       - name: Publish verified import file to dedicated handoff branch
         run: |
           set -euo pipefail
@@ -148,7 +153,15 @@ jobs:
           else
             git switch --orphan distribution/muse-space
           fi
-          cp "$RUNNER_TEMP/muse-ready/"* .
+          cp "$RUNNER_TEMP/muse-ready/"index.html "$RUNNER_TEMP/muse-ready/"SHA256SUMS.txt "$RUNNER_TEMP/muse-ready/"README.md "$RUNNER_TEMP/muse-ready/"BUILD-COMMIT.txt .
+          rm -rf full
+          if [ -d "$RUNNER_TEMP/muse-ready/full" ]; then
+            mkdir full
+            cp -a "$RUNNER_TEMP/muse-ready/full/." full/
+            if find full -type f -size +95M | grep -q .; then rm -rf full; echo "Full package exceeds safe GitHub file limit; use artifact." >> README.md; fi
+          fi
+          if [ -d full ]; then printf '\nVerified full package: full/index.html (serve the directory intact).\n' >> README.md; else printf '\nFull package not published for this commit; consult the Godot QA job.\n' >> README.md; fi
           git add index.html SHA256SUMS.txt README.md BUILD-COMMIT.txt
+          if [ -d full ] || git ls-files full | grep -q .; then git add -A full; fi
           git diff --cached --quiet || git commit -m "Verified Muse Canvas handoff from $GITHUB_SHA"
           git push origin HEAD:refs/heads/distribution/muse-space
