@@ -22,6 +22,7 @@ jobs:
         id: deps
       - run: node scripts/native-content.mjs --check
       - run: node scripts/test-content-roundtrip.mjs
+      - run: node scripts/validate-audio.mjs
       - run: npm run test:game
         if: steps.deps.outcome == 'success'
       - run: npm test

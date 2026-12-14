@@ -19,6 +19,7 @@ var music_volume:float=0.65
 var sfx_volume:float=0.85
 var step_distance:float=0
 var duck_timer:float=0
+var warning_voice:AudioStreamPlayer3D
 
 func ensure_bus(name:String,volume:float)->void:
 	var idx:int=AudioServer.get_bus_index(name)
@@ -50,6 +51,7 @@ func _ready()->void:
 		positional.bus="SFX";positional.volume_db=-10;positional.unit_size=3;positional.max_distance=18
 		add_child(positional)
 		spatial.append(positional)
+	warning_voice=AudioStreamPlayer3D.new();warning_voice.bus="SFX";warning_voice.volume_db=-5;warning_voice.unit_size=4;warning_voice.max_distance=20;add_child(warning_voice)
 	for i in range(2):
 		var player:=AudioStreamPlayer.new()
 		player.bus="Music";player.volume_db=-60
@@ -126,7 +128,10 @@ func play(name:String)->void:
 
 func play_at(name:String,at:Vector2)->void:
 	if not sfx_enabled or not clips.has(name):return
-	if name=="warning":duck_timer=0.35
+	if name=="warning":
+		duck_timer=0.35
+		warning_voice.stop();warning_voice.stream=clips[name];warning_voice.position=Vector3(at.x,0.8,at.y);warning_voice.play()
+		return
 	var player:=spatial[cursor3d%spatial.size()]
 	cursor3d+=1
 	player.stop();player.stream=clips[name];player.position=Vector3(at.x,0.8,at.y)

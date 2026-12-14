@@ -1,74 +1,92 @@
 [
   {
     "name": "veyre",
-    "seconds": 24,
-    "sample_rate": 16000,
-    "channels": 1,
-    "peak_dbfs": -6.5,
-    "rms_dbfs": -17.72
+    "seconds": 32,
+    "sample_rate": 24000,
+    "channels": 2,
+    "peak_dbfs": -7.12,
+    "rms_dbfs": -18.06,
+    "stereo_correlation": 0.9682,
+    "clipped_frames": 0
   },
   {
     "name": "crypts",
-    "seconds": 24,
-    "sample_rate": 16000,
-    "channels": 1,
-    "peak_dbfs": -5.91,
-    "rms_dbfs": -17.72
+    "seconds": 32,
+    "sample_rate": 24000,
+    "channels": 2,
+    "peak_dbfs": -7.13,
+    "rms_dbfs": -18.06,
+    "stereo_correlation": 0.9653,
+    "clipped_frames": 0
   },
   {
     "name": "ashworks",
-    "seconds": 24,
-    "sample_rate": 16000,
-    "channels": 1,
-    "peak_dbfs": -6.38,
-    "rms_dbfs": -17.72
+    "seconds": 32,
+    "sample_rate": 24000,
+    "channels": 2,
+    "peak_dbfs": -6.49,
+    "rms_dbfs": -18.06,
+    "stereo_correlation": 0.9617,
+    "clipped_frames": 0
   },
   {
     "name": "belfry",
-    "seconds": 24,
-    "sample_rate": 16000,
-    "channels": 1,
-    "peak_dbfs": -7.33,
-    "rms_dbfs": -17.72
+    "seconds": 32,
+    "sample_rate": 24000,
+    "channels": 2,
+    "peak_dbfs": -7.64,
+    "rms_dbfs": -18.06,
+    "stereo_correlation": 0.9709,
+    "clipped_frames": 0
   },
   {
     "name": "sacristan",
-    "seconds": 24,
-    "sample_rate": 16000,
-    "channels": 1,
-    "peak_dbfs": -6.57,
-    "rms_dbfs": -17.72
+    "seconds": 32,
+    "sample_rate": 24000,
+    "channels": 2,
+    "peak_dbfs": -6.16,
+    "rms_dbfs": -18.06,
+    "stereo_correlation": 0.974,
+    "clipped_frames": 0
   },
   {
     "name": "flooded",
-    "seconds": 24,
-    "sample_rate": 16000,
-    "channels": 1,
-    "peak_dbfs": -6.25,
-    "rms_dbfs": -17.72
+    "seconds": 32,
+    "sample_rate": 24000,
+    "channels": 2,
+    "peak_dbfs": -5.93,
+    "rms_dbfs": -18.06,
+    "stereo_correlation": 0.9605,
+    "clipped_frames": 0
   },
   {
     "name": "tide_warden",
-    "seconds": 24,
-    "sample_rate": 16000,
-    "channels": 1,
-    "peak_dbfs": -5.41,
-    "rms_dbfs": -17.72
+    "seconds": 32,
+    "sample_rate": 24000,
+    "channels": 2,
+    "peak_dbfs": -5.49,
+    "rms_dbfs": -18.06,
+    "stereo_correlation": 0.9606,
+    "clipped_frames": 0
   },
   {
     "name": "archive",
-    "seconds": 24,
-    "sample_rate": 16000,
-    "channels": 1,
-    "peak_dbfs": -5.71,
-    "rms_dbfs": -17.72
+    "seconds": 32,
+    "sample_rate": 24000,
+    "channels": 2,
+    "peak_dbfs": -6.61,
+    "rms_dbfs": -18.06,
+    "stereo_correlation": 0.9601,
+    "clipped_frames": 0
   },
   {
     "name": "hollow_regent",
-    "seconds": 24,
-    "sample_rate": 16000,
-    "channels": 1,
-    "peak_dbfs": -5.27,
-    "rms_dbfs": -17.72
+    "seconds": 32,
+    "sample_rate": 24000,
+    "channels": 2,
+    "peak_dbfs": -6.62,
+    "rms_dbfs": -18.06,
+    "stereo_correlation": 0.9803,
+    "clipped_frames": 0
   }
 ]
