@@ -9,6 +9,12 @@ static func touch_available()->bool:
 	return nav!=null and int(nav.maxTouchPoints)>0
 static func configure_window(window:Window)->void:
 	if is_web():window.content_scale_size=Vector2i(1280,720)
+static func hidden()->bool:
+	if not is_web():return false
+	var doc=JavaScriptBridge.get_interface("document")
+	return doc!=null and bool(doc.hidden)
+static func persistent_storage()->bool:
+	return not is_web() or OS.is_userfs_persistent()
 static func qa_enabled()->bool:
 	if not is_web():return false
 	var location=JavaScriptBridge.get_interface("location")

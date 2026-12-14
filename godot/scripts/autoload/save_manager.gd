@@ -4,6 +4,8 @@ const SLOT_PATH: String = "user://saves/slot0.json"
 const BACKUP_PATH: String = "user://saves/slot0.backup.json"
 const TEMP_PATH: String = "user://saves/slot0.tmp"
 const SLOT_COUNT:int=3
+const MAX_SAVE_BYTES:int=4*1024*1024
+const Expedition=preload("res://scripts/sim/expedition.gd")
 var active_slot:int=0
 
 func slot_path(index:int,kind:String="")->String:
@@ -22,6 +24,7 @@ func encode(snapshot:Dictionary)->String:
 	return JSON.stringify({"version":1,"payload":payload,"checksum":payload.sha256_text()})
 
 func decode(raw:String)->Dictionary:
+	if raw.length()>MAX_SAVE_BYTES:return {}
 	var envelope:Variant=JSON.parse_string(raw)
 	if not envelope is Dictionary:return {}
 	var version:Variant=envelope.get("version")
@@ -67,6 +70,30 @@ func write_slot(snapshot:Dictionary)->bool:
 		if FileAccess.file_exists(backup_path):DirAccess.copy_absolute(backup,final_path)
 		return false
 	return true
+
+func validated_sim(snapshot:Dictionary)->RefCounted:
+	if snapshot.is_empty():return null
+	var cls:Variant=snapshot.get("class")
+	var seed:Variant=snapshot.get("seed")
+	if not cls is String or cls not in ["ashen","lector","nightwire"] or not seed is String or not seed.is_valid_int():return null
+	var data:Dictionary={}
+	for name in ["campaign","balance","design_v3","classes","floors","lore","story"]:
+		data[name]=JSON.parse_string(FileAccess.get_file_as_string("res://data/"+name+".json"))
+	var candidate:=Expedition.new(data["campaign"],data["balance"],data["design_v3"],data["classes"],data["floors"],cls,seed.to_int())
+	candidate.lore_data=data["lore"]
+	candidate.story=data["story"]
+	return candidate if candidate.restore(snapshot) else null
+
+func import_slot(raw:String)->bool:
+	var snapshot:=decode(raw.strip_edges())
+	var candidate:=validated_sim(snapshot)
+	if candidate==null or candidate.outcome=="dead":return false
+	return write_slot(candidate.snapshot())
+
+func export_slot()->String:
+	for snapshot in read_candidates():
+		if validated_sim(snapshot)!=null:return encode(snapshot)
+	return ""
 
 func read_candidates()->Array[Dictionary]:
 	var candidates:Array[Dictionary]=[]

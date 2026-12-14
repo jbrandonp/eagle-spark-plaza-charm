@@ -13,6 +13,8 @@ var seed_field:LineEdit
 var slots:OptionButton
 var resume_button:Button
 var overwrite:ConfirmationDialog
+var transfer:AcceptDialog
+var menu_panel:PanelContainer
 
 func _ready() -> void:
 	WebHost.configure_window(get_window())
@@ -64,7 +66,8 @@ func _ready() -> void:
 		_add_box(marker, Vector3(1, 1, 1), Color("#585158"))
 	var ui := CanvasLayer.new()
 	add_child(ui)
-	var panel:=PanelContainer.new();panel.position=Vector2(45,50);panel.custom_minimum_size=Vector2(465,340);ui.add_child(panel)
+	var panel:=PanelContainer.new();panel.position=Vector2(45,30);panel.custom_minimum_size=Vector2(465,340);ui.add_child(panel)
+	menu_panel=panel
 	var menu:=VBoxContainer.new();menu.add_theme_constant_override("separation",10);panel.add_child(menu)
 	var title:=Label.new();title.text="SHADOWS OF THE ABYSS";title.add_theme_font_size_override("font_size",32);menu.add_child(title)
 	var subtitle:=Label.new();subtitle.text="VEYRE • LES REGISTRES DES MORTS";subtitle.modulate=Color("#d4af75");menu.add_child(subtitle)
@@ -81,8 +84,12 @@ func _ready() -> void:
 	var new_game:=Button.new();new_game.text="Nouvelle expédition";new_game.pressed.connect(new_run);menu.add_child(new_game)
 	resume_button=Button.new();resume_button.text="Reprendre la sauvegarde";resume_button.disabled=SaveManager.read_slot().is_empty();resume_button.pressed.connect(resume_run);menu.add_child(resume_button)
 	overwrite=ConfirmationDialog.new();overwrite.title="Remplacer cette expédition ?";overwrite.dialog_text="La nouvelle partie remplacera l’emplacement sélectionné lors de sa sauvegarde.";overwrite.confirmed.connect(confirm_new_run);ui.add_child(overwrite)
-	var controls:=Label.new();controls.text="ZQSD / WASD • N : départ • F9 : reprise\nF/G : laboratoires de développement";menu.add_child(controls)
+	var transfer_button:=Button.new();transfer_button.text="Importer / exporter une sauvegarde";transfer_button.pressed.connect(open_transfer);menu.add_child(transfer_button)
+	var controls:=Label.new();controls.text="ZQSD / WASD • N : départ • F9 : reprise\nMobile : commandes tactiles en expédition" if WebHost.is_web() else "ZQSD / WASD • N : départ • F9 : reprise\nF/G : laboratoires de développement";menu.add_child(controls)
+	if WebHost.is_web():
+		var notice:=Label.new();notice.text="Mode paysage recommandé. Exporte ta sauvegarde avant de changer d’appareil.";notice.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;notice.custom_minimum_size.x=420;menu.add_child(notice)
 	var quit_button:=Button.new();quit_button.text="Quitter";quit_button.pressed.connect(func():get_tree().quit());menu.add_child(quit_button)
+	quit_button.visible=not WebHost.is_web()
 	if WebHost.qa_enabled():
 		await get_tree().process_frame
 		WebHost.qa_report({"scene":"town","new_game":WebHost.normalized_center(new_game)})
@@ -91,6 +98,19 @@ func select_class(id:String)->void:
 	Game.class_id=StringName(id)
 	if avatar!=null:avatar.configure(id)
 	if class_label!=null:class_label.text="Classe sélectionnée : "+str({"ashen":"Cendrier","lector":"Liseuse","nightwire":"Fil-de-nuit"}[id])
+
+func open_transfer()->void:
+	if is_instance_valid(transfer):return
+	transfer=preload("res://scripts/save_transfer.gd").new();add_child(transfer)
+	transfer.imported.connect(refresh_slots)
+	transfer.configure(SaveManager.export_slot(),true)
+
+func refresh_slots()->void:
+	for index in range(SaveManager.SLOT_COUNT):
+		var slot:Dictionary=SaveManager.slot_summary(index)
+		var summary:String="%s • niveau %d • étage %d"%[slot["class"],slot["level"],slot["floor"]] if slot["occupied"] else "Vide"
+		slots.set_item_text(index,"Emplacement %d — %s"%[index+1,summary])
+	resume_button.disabled=SaveManager.read_slot().is_empty()
 
 func select_slot(index:int)->void:
 	SaveManager.select_slot(index)
@@ -129,6 +149,7 @@ func _add_box(body: CollisionObject3D, size: Vector3, color: Color) -> void:
 	body.add_child(collider)
 
 func _physics_process(delta: float) -> void:
+	if is_instance_valid(transfer) or (is_instance_valid(seed_field) and seed_field.has_focus()):return
 	if Input.is_action_just_pressed("potion_1"):select_class("ashen")
 	if Input.is_action_just_pressed("potion_2"):select_class("lector")
 	if Input.is_physical_key_pressed(KEY_3) and Game.class_id!=&"nightwire":select_class("nightwire")

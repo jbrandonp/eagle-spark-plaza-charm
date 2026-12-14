@@ -34,6 +34,10 @@ const WebHost=preload("res://scripts/web_host.gd")
 var touch_controls:Node2D
 var web_qa_clock:float=0.0
 var web_qa_buttons:Dictionary={}
+var transfer:AcceptDialog
+var pause_panel:PanelContainer
+var paused_run:bool=false
+var was_hidden:bool=false
 var presentation:Dictionary={}
 var settings_panel:PanelContainer
 var camera_impulse:float=0.0
@@ -150,7 +154,7 @@ func _ready()->void:
 	actions.position=Vector2(24,200)
 	if WebHost.is_web():actions.size.x=1200
 	ui.add_child(actions)
-	for action in [["Équiper le meilleur","equip"],["+ Sort 1","primary"],["+ Sort 2","secondary"],["Serment du fer","vow"],["Sauver","save"],["Charger","load"],["Musique","music"],["SFX","sfx"],["Talents","talents"],["Sac","bag"],["Carte","map"],["Journal","journal"],["Suite / Épreuve","continue"],["Options","settings"]]:
+	for action in [["Équiper le meilleur","equip"],["+ Sort 1","primary"],["+ Sort 2","secondary"],["Serment du fer","vow"],["Sauver","save"],["Charger","load"],["Musique","music"],["SFX","sfx"],["Talents","talents"],["Sac","bag"],["Carte","map"],["Journal","journal"],["Suite / Épreuve","continue"],["Options","settings"],["Pause","pause"]]:
 		var button:=Button.new()
 		button.text=action[0]
 		button.pressed.connect(menu_action.bind(action[1]))
@@ -189,6 +193,7 @@ func _ready()->void:
 	journal_panel.add_child(journal_text)
 	journal_panel.hide()
 	build_settings(ui)
+	build_pause(ui)
 	if WebHost.is_web():
 		for panel in [skills_panel,bag_panel,journal_panel,settings_panel]:panel.position.y=300
 		if WebHost.touch_available():
@@ -226,9 +231,40 @@ func build_settings(parent:Node)->void:
 	var close:=Button.new();close.text="Fermer";layout.add_child(close);close.pressed.connect(func():settings_panel.hide())
 	settings_panel.hide()
 
+func build_pause(parent:Node)->void:
+	pause_panel=PanelContainer.new();pause_panel.position=Vector2(24,245);parent.add_child(pause_panel)
+	var layout:=VBoxContainer.new();layout.custom_minimum_size.x=400;pause_panel.add_child(layout)
+	var title:=Label.new();title.text="EXPÉDITION EN PAUSE";layout.add_child(title)
+	var hint:=Label.new();hint.text="Le combat est suspendu. Sauve ou transfère ta partie avant de quitter.";hint.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;layout.add_child(hint)
+	for pair in [["Reprendre","resume"],["Exporter la sauvegarde","transfer"],["Sauver et retourner au titre","title"]]:
+		var button:=Button.new();button.text=pair[0];layout.add_child(button);button.pressed.connect(menu_action.bind(pair[1]))
+	pause_panel.hide()
+
+func set_run_paused(value:bool)->void:
+	paused_run=value
+	pause_panel.visible=value
+	if value:
+		for panel in [skills_panel,bag_panel,journal_panel,settings_panel,map_panel]:panel.hide()
+		sim.has_goal=false;sim.target_id=-1;sim.route.clear()
+		if touch_controls!=null:touch_controls.set_active(false)
+		audio.set_host_paused(true)
+	else:audio.set_host_paused(false)
+
+func open_transfer()->void:
+	if is_instance_valid(transfer) or sim.outcome=="dead":return
+	transfer=preload("res://scripts/save_transfer.gd").new();add_child(transfer)
+	transfer.configure(SaveManager.encode(sim.snapshot()),false)
+
 func menu_action(action:String)->void:
+	if paused_run and action not in ["resume","transfer","title","pause"]:return
 	if action!="settings" and is_instance_valid(settings_panel):settings_panel.hide()
 	match action:
+		"pause":set_run_paused(not paused_run)
+		"resume":set_run_paused(false)
+		"transfer":open_transfer()
+		"title":
+			if sim.outcome!="dead":save_run(false)
+			get_tree().change_scene_to_file("res://scenes/town.tscn")
 		"settings":
 			settings_panel.visible=not settings_panel.visible
 			bag_panel.hide();skills_panel.hide();journal_panel.hide()
@@ -586,7 +622,13 @@ func touch_aim()->Vector2:
 
 func _physics_process(delta:float)->void:
 	visual_dt=delta
-	if touch_controls!=null:touch_controls.set_active(not (skills_panel.visible or bag_panel.visible or journal_panel.visible or settings_panel.visible))
+	if benchmark_driver==null and WebHost.is_web():
+		var hidden:bool=WebHost.hidden()
+		if hidden and not was_hidden:
+			if sim.outcome!="dead":save_run(false)
+			set_run_paused(true)
+		was_hidden=hidden
+	if touch_controls!=null:touch_controls.set_active(not (paused_run or skills_panel.visible or bag_panel.visible or journal_panel.visible or settings_panel.visible))
 	if WebHost.qa_enabled():
 		web_qa_clock+=delta
 		if web_qa_clock>=0.25:
@@ -601,6 +643,9 @@ func _physics_process(delta:float)->void:
 		update_visuals()
 		camera_follow(delta)
 		return
+	if paused_run:
+		if Input.is_action_just_pressed("pause") and not is_instance_valid(transfer) and not was_hidden:set_run_paused(false)
+		update_visuals();return
 	if Input.is_action_just_pressed("inventory"):menu_action("bag")
 	if Input.is_action_just_pressed("map"):menu_action("map")
 	if skills_panel.visible or bag_panel.visible or journal_panel.visible or settings_panel.visible:
@@ -641,28 +686,28 @@ func _physics_process(delta:float)->void:
 	vfx.observe(sim,delta)
 	if Input.is_action_just_pressed("pause"):
 		if sim.outcome!="dead":save_run(false)
-		get_tree().change_scene_to_file("res://scenes/town.tscn")
+		set_run_paused(true)
 		return
 	update_visuals()
 	camera_follow(delta)
 
 func _unhandled_input(event:InputEvent)->void:
-	if benchmark_driver!=null:return
+	if benchmark_driver!=null or paused_run or is_instance_valid(transfer) or skills_panel.visible or bag_panel.visible or journal_panel.visible or settings_panel.visible:return
 	if event is InputEventMouseButton and event.pressed and event.button_index==MOUSE_BUTTON_LEFT:sim.set_click(cursor())
 
 func save_run(notify:bool=true)->void:
 	if sim.outcome=="dead":return
 	var ok:bool=SaveManager.write_slot(sim.snapshot())
-	if notify:sim.message="Sauvegarde native écrite — emplacement %d."%(SaveManager.active_slot+1) if ok else "Sauvegarde impossible."
+	if notify:
+		sim.message="Sauvegarde native écrite — emplacement %d."%(SaveManager.active_slot+1) if ok else "Sauvegarde impossible."
+		if ok and not WebHost.persistent_storage():sim.message+=" Stockage temporaire : exporte le code."
 
 func load_run()->void:
 	var candidates:Array[Dictionary]=SaveManager.read_candidates()
 	if candidates.is_empty():sim.message="Aucune sauvegarde native valide.";return
 	for saved in candidates:
-		var candidate:RefCounted=Expedition.new(data("campaign"),data("balance"),data("design_v3"),data("classes"),data("floors"),str(saved.get("class","ashen")),str(saved.get("seed","1")).to_int())
-		candidate.lore_data=data("lore")
-		candidate.story=data("story")
-		if not candidate.restore(saved):continue
+		var candidate:RefCounted=SaveManager.validated_sim(saved)
+		if candidate==null:continue
 		sim=candidate
 		map_panel.sim=sim
 		Game.class_id=StringName(sim.class_id)

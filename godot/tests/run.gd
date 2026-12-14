@@ -259,6 +259,11 @@ func _initialize() -> void:
 	journal_run.hit_enemy(journal_run.enemies[0],10000,"physical",false)
 	var journal_copy:=Expedition.new(campaign,balance,design,classes,floors,"ashen",22)
 	check(journal_copy.restore(JSON.parse_string(JSON.stringify(journal_run.snapshot()))) and journal_copy.bestiary==journal_run.bestiary and journal_copy.achievements==journal_run.achievements,"bestiary and achievements persist with gold drops")
+	check(saver.validated_sim(saver.decode(saver.encode(valid_snapshot)))!=null,"portable native envelope fully validated")
+	for key in ["floor","challenge_tier","layout_version","gold","run_damage","specialization","completed_chapters"]:
+		var corrupt:Dictionary=valid_snapshot.duplicate(true);corrupt[key]={"bad":true}
+		check(saver.validated_sim(corrupt)==null,"malformed native field rejected: "+key)
+	check(saver.decode("x".repeat(4*1024*1024+1)).is_empty(),"oversized save rejected")
 	saver.free()
 	print("Godot foundation checks; failures: ", failures)
 	quit(1 if failures else 0)

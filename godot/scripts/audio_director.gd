@@ -116,6 +116,12 @@ func _process(dt:float)->void:
 	tracks[1-active_track].volume_db=-14+linear_to_db(maxf(0.001,1-fade))-attenuation
 	if fade>=1 and tracks[1-active_track].playing:tracks[1-active_track].stop()
 
+func set_host_paused(value:bool)->void:
+	for player in tracks:player.stream_paused=value
+	for player in voices:player.stream_paused=value
+	for player in spatial:player.stream_paused=value
+	if is_instance_valid(warning_voice):warning_voice.stream_paused=value
+
 func reset_state()->void:
 	previous.clear();previous_hp.clear();step_distance=0
 

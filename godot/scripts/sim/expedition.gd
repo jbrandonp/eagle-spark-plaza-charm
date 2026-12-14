@@ -1132,6 +1132,15 @@ func snapshot()->Dictionary:
 	return {"bestiary":bestiary.duplicate(),"achievements":achievements.duplicate(),"stash":stash.duplicate(true),"highest_challenge":highest_challenge,"campaign_extended":campaign_extended,"challenge_tier":challenge_tier,"essence":essence,"specialization":specialization,"completed_chapters":completed_chapters.duplicate(),"layout_version":layout_version,"rewarded":rewarded.duplicate(),"discovered":discovered.duplicate(),"floor_kills":floor_kills,"chest_opened":chest_opened,"attribute_points":attribute_points,"run_damage":run_damage,"run_potions":run_potions,"run_dodges":run_dodges,"equipment":equipment.duplicate(true),"ranks":ranks.duplicate(),"selected_skills":selected_skills.duplicate(),"allocated":allocated.duplicate(),"shrine_used":shrine_used,"shrine_bonus":shrine_bonus,"shrine_slow":shrine_slow,"protected_gold":protected_gold,"bell_hits":bell_hits,"version":1,"class":class_id,"seed":str(seed_value),"rng":str(rng.state),"floor":floor_index,"pos":pack_point(pos),"hp":hp,"max_hp":max_hp,"mana":mana,"max_mana":max_mana,"stamina":stamina,"armor":armor,"ar":attack_rating,"gold":gold,"level":level,"xp":xp,"skill_points":skill_points,"primary_rank":primary_rank,"secondary_rank":secondary_rank,"potions":potions.duplicate(),"inventory":inventory.duplicate(true),"weapon_power":weapon_power,"weapon_name":weapon_name,"enemies":stored_enemies,"drops":stored_drops,"next_id":next_id,"objective_dead":objective_dead,"boss_engaged":boss_engaged,"vow":vow,"deaths":deaths,"kills":kills,"seconds":seconds,"lore_seen":lore_seen.duplicate(),"outcome":outcome}
 
 func restore(saved:Dictionary)->bool:
+	for key in ["version","floor","challenge_tier","highest_challenge","layout_version","attribute_points","protected_gold","floor_kills","run_potions","run_dodges","essence","bell_hits"]:
+		var value:Variant=saved.get(key,0)
+		if not (value is int or value is float) or not is_finite(float(value)) or float(value)!=int(value) or float(value)<0 or float(value)>1000000000:return false
+	for key in ["run_damage","shrine_bonus","shrine_slow"]:
+		var value:Variant=saved.get(key,0)
+		if not (value is int or value is float) or not is_finite(float(value)) or float(value)<0:return false
+	for key in ["campaign_extended","objective_dead","boss_engaged","vow","chest_opened","shrine_used"]:
+		if not saved.get(key,false) is bool:return false
+	if not saved.get("specialization","") is String:return false
 	if int(saved.get("version",0))!=1 or saved.get("class","")!=class_id or str(saved.get("seed",""))!=str(seed_value):return false
 	var index:int=int(saved.get("floor",0))
 	if bool(saved.get("campaign_extended",false)):load_extension()
@@ -1144,6 +1153,8 @@ func restore(saved:Dictionary)->bool:
 	for key in numbers:
 		var value:Variant=saved.get(key)
 		if not (value is float or value is int) or not is_finite(float(value)) or float(value)<0:return false
+	for key in ["gold","level","xp","skill_points","primary_rank","secondary_rank","next_id","deaths","kills"]:
+		if float(saved[key])!=int(saved[key]) or float(saved[key])>1000000000:return false
 	if int(saved["level"])<1 or int(saved["level"])>30 or float(saved["max_hp"])<=0 or float(saved["weapon_power"])<1:return false
 	if not saved.get("stash",[]) is Array or saved.get("stash",[]).size()>60:return false
 	for item in saved.get("stash",[]):
@@ -1152,7 +1163,12 @@ func restore(saved:Dictionary)->bool:
 	if not saved.get("enemies") is Array or saved["enemies"].size()>40 or not saved.get("drops") is Array or saved["drops"].size()>1000:return false
 	if saved.get("outcome","play") not in ["play","win","dead"]:return false
 	if not saved.get("lore_seen") is Array or saved["lore_seen"].size()>16 or not saved.get("weapon_name") is String:return false
-	if not saved.get("bestiary",{}) is Dictionary or not saved.get("achievements",[]) is Array:return false
+	if not saved.get("bestiary",{}) is Dictionary or saved.get("bestiary",{}).size()>32 or not saved.get("achievements",[]) is Array or saved.get("achievements",[]).size()>32:return false
+	if not saved.get("completed_chapters",[]) is Array or saved.get("completed_chapters",[]).size()>8:return false
+	for ch in saved.get("completed_chapters",[]):
+		if not (ch is int or ch is float) or not is_finite(float(ch)) or float(ch)!=int(ch) or int(ch)<1 or int(ch)>floors.size():return false
+	for key in ["rewarded","discovered"]:
+		if not saved.get(key,{}) is Dictionary or saved.get(key,{}).size()>5000:return false
 	var seen_enemies:Dictionary={}
 	for e in saved["enemies"]:
 		if not e is Dictionary or not rules["enemies"].has(e.get("kind")) or not rules["rank"].has(e.get("rank")):return false
@@ -1191,9 +1207,13 @@ func restore(saved:Dictionary)->bool:
 			var base:=Catalog.by_id(catalog["bases"],saved["equipment"][slot]["baseId"])
 			if base["slot"]!=slot and not (base["slot"]=="ring" and slot in ["ring1","ring2"]):return false
 		for id in saved["ranks"]:
+			if not id is String:return false
+			var rank:Variant=saved["ranks"][id]
+			if not (rank is int or rank is float) or not is_finite(float(rank)) or float(rank)!=int(rank):return false
 			var s:=Catalog.by_id(catalog["skills"],id)
 			if s.is_empty() or s["classId"]!=class_id or int(saved["ranks"][id])<1 or int(saved["ranks"][id])>int(s["maxRank"]):return false
 		for id in saved["selected_skills"]:
+			if not id is String:return false
 			var s:=Catalog.by_id(catalog["skills"],id)
 			if s.is_empty() or s["passive"]!="" or int(saved["ranks"].get(id,0))<1:return false
 		equipment=saved["equipment"].duplicate(true)
