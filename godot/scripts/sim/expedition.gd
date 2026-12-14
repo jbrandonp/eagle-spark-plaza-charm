@@ -75,6 +75,7 @@ var primary_rank: int = 1
 var secondary_rank: int = 1
 var potions: Array[int] = [1,1]
 var inventory: Array[Dictionary] = []
+var stash:Array[Dictionary]=[]
 var weapon_power: float = 1
 var weapon_name: String = "Arme de départ"
 var enemies: Array[Dictionary] = []
@@ -841,6 +842,16 @@ func sell_item(index:int)->bool:
 	inventory.remove_at(index)
 	return true
 
+func stash_item(index:int)->bool:
+	if not at_forge() or index<0 or index>=inventory.size() or stash.size()>=60:return false
+	stash.append(inventory[index]);inventory.remove_at(index)
+	return true
+
+func retrieve_item(index:int)->bool:
+	if not at_forge() or index<0 or index>=stash.size() or inventory.size()>=40:return false
+	inventory.append(stash[index]);stash.remove_at(index)
+	return true
+
 func reset_talents()->bool:
 	if pos.distance_to(center(plan["start"]))>2.5 or not spend_gold(0 if level<=4 else 30*level):return false
 	var points:int=skill_points
@@ -938,12 +949,13 @@ func item_score(item:Dictionary)->float:
 
 func equip_best()->void:
 	var best:int=-1
+	var best_slot:String=""
 	var gain:float=0
 	for i in range(inventory.size()):
 		var it:Dictionary=inventory[i]
 		if not Catalog.valid_item(catalog,it):continue
 		var b:=Catalog.by_id(catalog["bases"],it["baseId"])
-		var slot:String=b["slot"] if b["slot"]!="ring" else "ring1" if not equipment.has("ring1") else "ring2"
+		var slot:String=b["slot"] if b["slot"]!="ring" else "ring1" if item_score(equipment.get("ring1",{}))<=item_score(equipment.get("ring2",{})) else "ring2"
 		if slot=="weapon":
 			var compatible:bool=true
 			for id in selected_skills:
@@ -956,8 +968,8 @@ func equip_best()->void:
 			proposed[slot]=it
 			var c:Dictionary=classes[class_id].duplicate(true)
 			for key in allocated:c["attrs"][key]+=int(allocated[key])
-			if Catalog.derive(catalog,c,proposed)["active"].has(slot):gain=delta;best=i
-	if best>=0:equip_item(best)
+			if Catalog.derive(catalog,c,proposed)["active"].has(slot):gain=delta;best=i;best_slot=slot
+	if best>=0:equip_item(best,best_slot)
 
 func upgrade(primary:bool)->void:
 	if learn(selected_skills[0 if primary else 1]):
@@ -1105,7 +1117,7 @@ func snapshot()->Dictionary:
 		var row:Dictionary=d.duplicate(true)
 		row["pos"]=pack_point(d["pos"])
 		stored_drops.append(row)
-	return {"highest_challenge":highest_challenge,"campaign_extended":campaign_extended,"challenge_tier":challenge_tier,"essence":essence,"specialization":specialization,"completed_chapters":completed_chapters.duplicate(),"layout_version":layout_version,"rewarded":rewarded.duplicate(),"discovered":discovered.duplicate(),"floor_kills":floor_kills,"chest_opened":chest_opened,"attribute_points":attribute_points,"run_damage":run_damage,"run_potions":run_potions,"run_dodges":run_dodges,"equipment":equipment.duplicate(true),"ranks":ranks.duplicate(),"selected_skills":selected_skills.duplicate(),"allocated":allocated.duplicate(),"shrine_used":shrine_used,"shrine_bonus":shrine_bonus,"shrine_slow":shrine_slow,"protected_gold":protected_gold,"bell_hits":bell_hits,"version":1,"class":class_id,"seed":str(seed_value),"rng":str(rng.state),"floor":floor_index,"pos":pack_point(pos),"hp":hp,"max_hp":max_hp,"mana":mana,"max_mana":max_mana,"stamina":stamina,"armor":armor,"ar":attack_rating,"gold":gold,"level":level,"xp":xp,"skill_points":skill_points,"primary_rank":primary_rank,"secondary_rank":secondary_rank,"potions":potions.duplicate(),"inventory":inventory.duplicate(true),"weapon_power":weapon_power,"weapon_name":weapon_name,"enemies":stored_enemies,"drops":stored_drops,"next_id":next_id,"objective_dead":objective_dead,"boss_engaged":boss_engaged,"vow":vow,"deaths":deaths,"kills":kills,"seconds":seconds,"lore_seen":lore_seen.duplicate(),"outcome":outcome}
+	return {"stash":stash.duplicate(true),"highest_challenge":highest_challenge,"campaign_extended":campaign_extended,"challenge_tier":challenge_tier,"essence":essence,"specialization":specialization,"completed_chapters":completed_chapters.duplicate(),"layout_version":layout_version,"rewarded":rewarded.duplicate(),"discovered":discovered.duplicate(),"floor_kills":floor_kills,"chest_opened":chest_opened,"attribute_points":attribute_points,"run_damage":run_damage,"run_potions":run_potions,"run_dodges":run_dodges,"equipment":equipment.duplicate(true),"ranks":ranks.duplicate(),"selected_skills":selected_skills.duplicate(),"allocated":allocated.duplicate(),"shrine_used":shrine_used,"shrine_bonus":shrine_bonus,"shrine_slow":shrine_slow,"protected_gold":protected_gold,"bell_hits":bell_hits,"version":1,"class":class_id,"seed":str(seed_value),"rng":str(rng.state),"floor":floor_index,"pos":pack_point(pos),"hp":hp,"max_hp":max_hp,"mana":mana,"max_mana":max_mana,"stamina":stamina,"armor":armor,"ar":attack_rating,"gold":gold,"level":level,"xp":xp,"skill_points":skill_points,"primary_rank":primary_rank,"secondary_rank":secondary_rank,"potions":potions.duplicate(),"inventory":inventory.duplicate(true),"weapon_power":weapon_power,"weapon_name":weapon_name,"enemies":stored_enemies,"drops":stored_drops,"next_id":next_id,"objective_dead":objective_dead,"boss_engaged":boss_engaged,"vow":vow,"deaths":deaths,"kills":kills,"seconds":seconds,"lore_seen":lore_seen.duplicate(),"outcome":outcome}
 
 func restore(saved:Dictionary)->bool:
 	if int(saved.get("version",0))!=1 or saved.get("class","")!=class_id or str(saved.get("seed",""))!=str(seed_value):return false
@@ -1121,8 +1133,12 @@ func restore(saved:Dictionary)->bool:
 		var value:Variant=saved.get(key)
 		if not (value is float or value is int) or not is_finite(float(value)) or float(value)<0:return false
 	if int(saved["level"])<1 or int(saved["level"])>30 or float(saved["max_hp"])<=0 or float(saved["weapon_power"])<1:return false
+	if not saved.get("stash",[]) is Array or saved.get("stash",[]).size()>60:return false
+	for item in saved.get("stash",[]):
+		if not Catalog.valid_item(catalog,item):return false
 	if not saved.get("inventory") is Array or saved["inventory"].size()>40 or not saved.get("potions") is Array or saved["potions"].size()!=2:return false
 	if not saved.get("enemies") is Array or saved["enemies"].size()>40 or not saved.get("drops") is Array or saved["drops"].size()>1000:return false
+	if saved.get("outcome","play") not in ["play","win","dead"]:return false
 	if not saved.get("lore_seen") is Array or saved["lore_seen"].size()>16 or not saved.get("weapon_name") is String:return false
 	var seen_enemies:Dictionary={}
 	for e in saved["enemies"]:
@@ -1179,6 +1195,7 @@ func restore(saved:Dictionary)->bool:
 	primary_rank=clampi(int(saved["primary_rank"]),1,5);secondary_rank=clampi(int(saved["secondary_rank"]),1,5)
 	potions.assign([int(saved["potions"][0]),int(saved["potions"][1])])
 	inventory.assign(saved["inventory"])
+	stash.assign(saved.get("stash",[]))
 	weapon_power=float(saved["weapon_power"]);weapon_name=saved["weapon_name"]
 	enemies.clear()
 	for original in saved["enemies"]:

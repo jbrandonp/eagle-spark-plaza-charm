@@ -255,11 +255,17 @@ func refresh_bag()->void:
 		label.text=describe_item(it)
 		row.add_child(label)
 		bag_button(row,"Équiper",bag_equip.bind(i))
+		bag_button(row,"Coffre",bag_stash.bind(i))
 		bag_button(row,"Vendre",bag_sell.bind(i))
 		if int(it["rarity"])<4:
 			bag_button(row,"Recycler",bag_salvage.bind(i))
 			if int(it["rarity"])<2:bag_button(row,"Promouvoir",bag_forge.bind(i,"promote"))
 			if int(it["rarity"])>0:bag_button(row,"Enchanter 1",bag_forge.bind(i,"enchant"))
+	bag_label("Coffre protégé %d/60 (accessible à l’entrée)"%sim.stash.size())
+	for i in range(sim.stash.size()):
+		var row:=HBoxContainer.new();bag_list.add_child(row)
+		var label:=Label.new();label.text=describe_item(sim.stash[i]);row.add_child(label)
+		bag_button(row,"Retirer",bag_retrieve.bind(i))
 
 func describe_item(it:Dictionary)->String:
 	var result:String=str(it["name"])
@@ -278,6 +284,10 @@ func bag_salvage(index:int)->void:
 	sim.salvage(index);refresh_bag()
 func bag_forge(index:int,operation:String)->void:
 	sim.forge_item(index,operation);refresh_bag()
+func bag_stash(index:int)->void:
+	sim.stash_item(index);refresh_bag()
+func bag_retrieve(index:int)->void:
+	sim.retrieve_item(index);refresh_bag()
 func bag_equip(index:int)->void:
 	sim.equip_item(index);refresh_bag()
 func bag_sell(index:int)->void:
@@ -551,7 +561,7 @@ func _unhandled_input(event:InputEvent)->void:
 func save_run(notify:bool=true)->void:
 	if sim.outcome=="dead":return
 	var ok:bool=SaveManager.write_slot(sim.snapshot())
-	if notify:sim.message="Sauvegarde native écrite." if ok else "Sauvegarde impossible."
+	if notify:sim.message="Sauvegarde native écrite — emplacement %d."%(SaveManager.active_slot+1) if ok else "Sauvegarde impossible."
 
 func load_run()->void:
 	var candidates:Array[Dictionary]=SaveManager.read_candidates()

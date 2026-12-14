@@ -9,6 +9,9 @@ var speed: float
 var avatar:Node3D
 var class_label:Label
 var seed_field:LineEdit
+var slots:OptionButton
+var resume_button:Button
+var overwrite:ConfirmationDialog
 
 func _ready() -> void:
 	var args:=OS.get_cmdline_user_args()
@@ -66,9 +69,16 @@ func _ready() -> void:
 	class_label=Label.new();menu.add_child(class_label);select_class(String(Game.class_id))
 	for pair in [["ashen","Cendrier — force et rempart"],["lector","Liseuse — sceaux et maléfices"],["nightwire","Fil-de-nuit — lame et alchimie"]]:
 		var button:=Button.new();button.text=pair[1];button.pressed.connect(select_class.bind(pair[0]));menu.add_child(button)
+	slots=OptionButton.new();menu.add_child(slots)
+	for index in range(SaveManager.SLOT_COUNT):
+		var slot:Dictionary=SaveManager.slot_summary(index)
+		var summary:String="%s • niveau %d • étage %d"%[slot["class"],slot["level"],slot["floor"]] if slot["occupied"] else "Vide"
+		slots.add_item("Emplacement %d — %s"%[index+1,summary])
+	slots.select(SaveManager.active_slot);slots.item_selected.connect(select_slot)
 	seed_field=LineEdit.new();seed_field.placeholder_text="Graine facultative (laisser vide = aléatoire)";menu.add_child(seed_field)
 	var new_game:=Button.new();new_game.text="Nouvelle expédition";new_game.pressed.connect(new_run);menu.add_child(new_game)
-	var resume:=Button.new();resume.text="Reprendre la sauvegarde";resume.disabled=SaveManager.read_slot().is_empty();resume.pressed.connect(resume_run);menu.add_child(resume)
+	resume_button=Button.new();resume_button.text="Reprendre la sauvegarde";resume_button.disabled=SaveManager.read_slot().is_empty();resume_button.pressed.connect(resume_run);menu.add_child(resume_button)
+	overwrite=ConfirmationDialog.new();overwrite.title="Remplacer cette expédition ?";overwrite.dialog_text="La nouvelle partie remplacera l’emplacement sélectionné lors de sa sauvegarde.";overwrite.confirmed.connect(confirm_new_run);ui.add_child(overwrite)
 	var controls:=Label.new();controls.text="ZQSD / WASD • N : départ • F9 : reprise\nF/G : laboratoires de développement";menu.add_child(controls)
 	var quit_button:=Button.new();quit_button.text="Quitter";quit_button.pressed.connect(func():get_tree().quit());menu.add_child(quit_button)
 
@@ -77,7 +87,15 @@ func select_class(id:String)->void:
 	if avatar!=null:avatar.configure(id)
 	if class_label!=null:class_label.text="Classe sélectionnée : "+str({"ashen":"Cendrier","lector":"Liseuse","nightwire":"Fil-de-nuit"}[id])
 
+func select_slot(index:int)->void:
+	SaveManager.select_slot(index)
+	resume_button.disabled=SaveManager.read_slot().is_empty()
+
 func new_run()->void:
+	if not SaveManager.read_slot().is_empty():overwrite.popup_centered();return
+	confirm_new_run()
+
+func confirm_new_run()->void:
 	var input:String=seed_field.text.strip_edges() if seed_field!=null else ""
 	Game.run_seed=input.to_int() if input.is_valid_int() else randi_range(1,2147483647)
 	Game.resume_requested=false
