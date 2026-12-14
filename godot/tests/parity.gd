@@ -132,5 +132,16 @@ func _initialize()->void:
 		passive.hp=passive.max_hp;passive.player_damage(4,"physical",attacker["id"])
 		if float(attacker["hp"])<start_hp:break
 	check(float(attacker["hp"])<start_hp,"riposte reflect")
+	var portable=preload("res://scripts/sim/portable.gd")
+	var payload:String=JSON.stringify(data("portable_fixture"))
+	var code:String=JSON.stringify({"format":"sota-checkpoint-v1","payload":payload,"checksum":payload.sha256_text()})
+	var migrated:RefCounted=portable.import_run(code)
+	check(migrated!=null,"shared checkpoint accepted")
+	if migrated!=null:
+		check(migrated.floor_index==5 and migrated.class_id=="vigile" and migrated.attribute_points==18 and migrated.protected_gold==250 and migrated.specialization=="vigile_bastion","checkpoint progression")
+		check(migrated.potions==[2,4] and migrated.equipment["weapon"]["baseId"]=="mace_bell","checkpoint items")
+		check(not portable.export_run(migrated).is_empty(),"checkpoint re-export")
+		check(make_run("vigile").restore(migrated.snapshot()),"checkpoint native snapshot validates")
+	check(portable.import_run(code.replace("vigile","bad"))==null,"checkpoint corruption rejected")
 	print("PARITY ",JSON.stringify({"skills":catalog["skills"].size(),"affixes":catalog["affixes"].size(),"shrines":4,"uniques":3,"assertions":assertions,"failures":failures}))
 	quit(1 if failures>0 else 0)

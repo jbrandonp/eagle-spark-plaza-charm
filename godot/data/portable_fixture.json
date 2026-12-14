@@ -1,0 +1,47 @@
+{
+  "classId": "vigile",
+  "seed": 12,
+  "floor": 5,
+  "tier": 0,
+  "highest": 0,
+  "level": 7,
+  "xp": 33,
+  "gold": 110,
+  "protectedGold": 250,
+  "essence": 19,
+  "skillPoints": 4,
+  "ranks": {
+    "vigile_rebuke": 3,
+    "vigile_lantern": 1
+  },
+  "bar": [
+    "vigile_rebuke",
+    "vigile_lantern"
+  ],
+  "equipment": {
+    "weapon": {
+      "baseId": "mace_bell",
+      "rarity": "normal",
+      "ilvl": 1,
+      "affixes": [],
+      "uniqueId": null
+    }
+  },
+  "inventory": [],
+  "stash": [],
+  "specialization": "vigile_bastion",
+  "completed": [
+    1,
+    2,
+    3,
+    4
+  ],
+  "lore": [],
+  "bestiary": {
+    "bone_thrall": 24
+  },
+  "potions": [
+    2,
+    4
+  ]
+}

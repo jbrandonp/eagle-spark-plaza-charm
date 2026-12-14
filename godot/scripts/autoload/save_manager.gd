@@ -6,6 +6,7 @@ const TEMP_PATH: String = "user://saves/slot0.tmp"
 const SLOT_COUNT:int=3
 const MAX_SAVE_BYTES:int=4*1024*1024
 const Expedition=preload("res://scripts/sim/expedition.gd")
+const Portable=preload("res://scripts/sim/portable.gd")
 var active_slot:int=0
 
 func slot_path(index:int,kind:String="")->String:
@@ -87,6 +88,7 @@ func validated_sim(snapshot:Dictionary)->RefCounted:
 func import_slot(raw:String)->bool:
 	var snapshot:=decode(raw.strip_edges())
 	var candidate:=validated_sim(snapshot)
+	if candidate==null:candidate=Portable.import_run(raw.strip_edges())
 	if candidate==null or candidate.outcome=="dead":return false
 	return write_slot(candidate.snapshot())
 

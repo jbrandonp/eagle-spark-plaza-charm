@@ -292,7 +292,7 @@ func set_run_paused(value:bool)->void:
 func open_transfer()->void:
 	if is_instance_valid(transfer) or sim.outcome=="dead":return
 	transfer=preload("res://scripts/save_transfer.gd").new();add_child(transfer)
-	transfer.configure(SaveManager.encode(sim.snapshot()),false)
+	transfer.configure(SaveManager.encode(sim.snapshot()),false,preload("res://scripts/sim/portable.gd").export_run(sim))
 
 func menu_action(action:String)->void:
 	if paused_run and action not in ["resume","transfer","title","pause"]:return

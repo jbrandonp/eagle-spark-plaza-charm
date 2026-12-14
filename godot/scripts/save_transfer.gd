@@ -4,7 +4,7 @@ signal imported
 var editor:TextEdit
 var feedback:Label
 var can_import:bool=false
-func configure(code:String,allow_import:bool)->void:
+func configure(code:String,allow_import:bool,portable_code:String="")->void:
 	can_import=allow_import
 	title="Transférer une expédition"
 	ok_button_text="Fermer"
@@ -12,13 +12,18 @@ func configure(code:String,allow_import:bool)->void:
 	content.custom_minimum_size=Vector2(470,360)
 	add_child(content)
 	var hint:=Label.new()
-	hint.text="Copie ce code sur ton autre appareil. Les sauvegardes 3D et Canvas sont différentes."
+	hint.text="Copie ce code sur ton autre appareil. Sauvegarde complète 3D, ou point de reprise inter-moteurs au départ d’un étage. Le point de reprise recrée le donjon, rend les points d’attributs et adapte la ceinture de fioles."
 	hint.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 	content.add_child(hint)
 	editor=TextEdit.new();editor.custom_minimum_size=Vector2(450,215);editor.wrap_mode=TextEdit.LINE_WRAPPING_BOUNDARY
 	editor.text=code;editor.placeholder_text="Colle ici ton code de sauvegarde 3D."
 	editor.editable=allow_import
 	content.add_child(editor)
+	if not portable_code.is_empty():
+		var portable_button:=Button.new();portable_button.text="Code 2D / 3D (point de reprise)";content.add_child(portable_button)
+		portable_button.pressed.connect(func():editor.text=portable_code)
+		var full_button:=Button.new();full_button.text="Code 3D complet";content.add_child(full_button)
+		full_button.pressed.connect(func():editor.text=code)
 	var row:=HBoxContainer.new();content.add_child(row)
 	var select:=Button.new();select.text="Tout sélectionner";row.add_child(select)
 	select.pressed.connect(func():editor.grab_focus();editor.select_all())

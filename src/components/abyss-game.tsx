@@ -1,3 +1,4 @@
+import {exportCheckpoint,importCheckpoint} from "@/game/portable"
 import {NATIVE_CRAFT} from "@/game/muse-content"
 import {atForge,SETS,CONTRACTS,chooseContract,claimContract,contractProgress,chooseSpecialization,salvage,forge,inscribe,type ContractId,type SigilId} from "@/game/rpg"
 import { useEffect, useRef, useState } from "react"
@@ -355,7 +356,7 @@ export function AbyssGame() {
                 Reprendre
               </button>
             </div>
-            <details className="text-sm text-muted"><summary>Importer une sauvegarde</summary><textarea aria-label="Code de sauvegarde" className="btn mt-2 w-full" rows={3} value={transferText} onChange={e=>setTransferText(e.target.value)}/><button className="btn mt-2" onClick={()=>{const s=decodeSave(transferText);if(!s){setTransferNote("Code invalide.");return}start(s.classId,s.seed,s);setTransferNote("")}}>Importer et jouer</button><p role="status">{transferNote}</p></details>
+            <details className="text-sm text-muted"><summary>Importer une sauvegarde</summary><textarea aria-label="Code de sauvegarde" className="btn mt-2 w-full" rows={3} value={transferText} onChange={e=>setTransferText(e.target.value)}/><button className="btn mt-2" onClick={async()=>{const s=decodeSave(transferText);if(s){start(s.classId,s.seed,s);setTransferNote("");return}const w=await importCheckpoint(transferText);if(!w){setTransferNote("Code invalide.");return}if(!confirm("Point de reprise 2D/3D : le donjon est recréé, les points d’attributs sont à répartir, les fioles sont adaptées. Importer ?"))return;start(w.classId,w.seed,toSave(w));setTransferNote("")}}>Importer et jouer</button><p role="status">{transferNote}</p></details>
             <p className="text-sm text-muted">
               ZQSD ou WASD selon le clavier. Clic gauche pour marcher ou frapper. Clic droit : sort. Espace : esquive. E : second sort. F : parler, coffre, escalier.
             </p>
@@ -685,7 +686,7 @@ function Pause({
   )
 }
 
-function SaveTransfer({world}:{world:World}){const [code,setCode]=useState("");const [note,setNote]=useState("");return <details className="mt-4"><summary className="text-gold">Exporter la sauvegarde (PC / mobile)</summary><button className="btn mt-2" onClick={()=>{setCode(encodeSave(toSave(world)));setNote("Copie ce code pour le réimporter sur un autre appareil.")}}>Générer le code</button>{code&&<><textarea aria-label="Sauvegarde exportée" className="btn mt-2 w-full" rows={4} readOnly value={code} onFocus={e=>e.target.select()}/><button className="btn" onClick={async()=>{try{await navigator.clipboard.writeText(code);setNote("Code copié.")}catch{setNote("Sélectionne le code et copie-le manuellement.")}}}>Copier</button></>}<p role="status">{note}</p></details>}
+function SaveTransfer({world}:{world:World}){const [code,setCode]=useState("");const [note,setNote]=useState("");return <details className="mt-4"><summary className="text-gold">Exporter la sauvegarde (PC / mobile)</summary><button className="btn mt-2" onClick={()=>{setCode(encodeSave(toSave(world)));setNote("Copie ce code pour le réimporter sur un autre appareil.")}}>Générer le code</button><button className="btn mt-2" onClick={async()=>{try{const portable=await exportCheckpoint(world);if(!portable){setNote("Point de reprise disponible en ville ou au départ d’un étage intact.");return}setCode(portable);setNote("Code 2D/3D : donjon recréé, attributs à répartir, fioles adaptées. Conserve aussi ta sauvegarde complète.")}catch{setNote("Transfert indisponible : vérification cryptographique non supportée.")}}}>Générer le point de reprise 2D / 3D</button>{code&&<><textarea aria-label="Sauvegarde exportée" className="btn mt-2 w-full" rows={4} readOnly value={code} onFocus={e=>e.target.select()}/><button className="btn" onClick={async()=>{try{await navigator.clipboard.writeText(code);setNote("Code copié.")}catch{setNote("Sélectionne le code et copie-le manuellement.")}}}>Copier</button></>}<p role="status">{note}</p></details>}
 
 function ItemButton({ it, on }: { it: Item | null; on: () => void }) {
   if (!it) return <button className="btn h-12 w-full bg-bg" onClick={on} />
