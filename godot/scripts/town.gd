@@ -111,7 +111,9 @@ func layout_web_menu()->void:
 	var portrait:bool=get_window().size.y>get_window().size.x
 	menu_panel.custom_minimum_size.x=minf(size.x-32,760 if portrait else 465)
 	menu_panel.position=Vector2((size.x-menu_panel.custom_minimum_size.x)*0.5 if portrait else 30,16)
-	menu_layout.add_theme_constant_override("separation",5 if not portrait else 10)
+	menu_layout.add_theme_constant_override("separation",5 if not portrait else 12)
+	if portrait:
+		menu_panel.position.y=maxf(16,(size.y-menu_panel.get_combined_minimum_size().y)*0.45)
 	if WebHost.touch_available():
 		for node in menu_layout.get_children():
 			if node is Button or node is OptionButton or node is LineEdit:

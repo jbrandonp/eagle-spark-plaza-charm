@@ -5,7 +5,10 @@ const DEFAULTS:Dictionary={"reduce_motion":false,"particles":true,"quality":1}
 static func load_options()->Dictionary:
 	var cfg:=ConfigFile.new()
 	var result:Dictionary=DEFAULTS.duplicate()
-	if cfg.load(PATH)!=OK:return result
+	if cfg.load(PATH)!=OK:
+		if OS.has_feature("web") and preload("res://scripts/web_host.gd").touch_available():
+			result["quality"]=0
+		return result
 	for key in ["reduce_motion","particles"]:
 		var value:Variant=cfg.get_value("display",key,result[key])
 		if value is bool:result[key]=value

@@ -1,0 +1,8 @@
+<!doctype html>
+<html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><meta name="theme-color" content="#141015"><title>Ombres de l’Abîme — Muse</title><link rel="stylesheet" href="assets/launcher.css"></head>
+<body><main id="launcher"><p class="eyebrow">SHADOWS OF THE ABYSS</p><h1>Ombres de l’Abîme</h1><p>Veyre a besoin de toi. Choisis ton expédition.</p>
+<button id="full">Jouer — campagne 3D complète</button><p>4 classes, 10 étages, 20 paliers d’endgame.</p><button id="lite">Jouer — version légère 2D</button><p>3 classes, 4 étages. Progression distincte de la 3D.</p>
+<details><summary>Compatibilité de cet appareil</summary><ul id="diagnostics"></ul><p>Les sauvegardes sont locales. Exporte ton code avant de changer d’appareil ou de moteur.</p></details></main>
+<div id="loading" hidden role="status"><h2>Chargement de l’expédition</h2><progress id="progress"></progress><p id="message" aria-live="polite"></p><button id="retry" hidden>Retour au lanceur</button><button id="fallback" hidden>Revenir et choisir la 2D</button></div>
+<div id="game" hidden><header id="gamebar"><span id="mode"></span><button id="leave">Retour au lanceur</button></header><div id="stage"><canvas id="canvas" hidden tabindex="0"></canvas><div id="root" hidden></div></div></div>
+<script src="assets/manifest.js" defer></script><script src="assets/launcher.js" defer></script></body></html>

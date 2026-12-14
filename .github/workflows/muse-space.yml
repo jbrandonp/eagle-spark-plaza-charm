@@ -130,9 +130,50 @@ jobs:
         with:
           name: muse-native-qa
           path: qa-artifacts/
-  publish-canvas-handoff:
+  space-package:
     needs: [canvas-double-check, godot-web]
-    if: needs.canvas-double-check.result == 'success' && needs.godot-web.result == 'success' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci
+      - uses: actions/download-artifact@v4
+        with:
+          name: muse-canvas-single-file
+          path: dist-muse
+      - uses: actions/download-artifact@v4
+        with:
+          name: muse-godot-full-campaign
+          path: dist-muse-native
+      - run: node scripts/package-muse-space.mjs
+      - run: cd dist-muse-space && sha256sum -c SHA256SUMS.txt
+      - run: npx playwright install --with-deps chromium webkit
+      - name: Space-specific browser and corruption acceptance
+        run: |
+          set -e
+          python3 -m http.server 8082 --bind 127.0.0.1 --directory dist-muse-space >/tmp/space-server.log 2>&1 &
+          trap 'kill $! 2>/dev/null || true' EXIT
+          for i in $(seq 1 30); do curl -fsS http://127.0.0.1:8082/ -o /dev/null && break; sleep 1; done
+          export MUSE_SPACE=1 QA_URL=http://127.0.0.1:8082/
+          node scripts/qa-muse-space-integrity.mjs
+          for engine in chromium webkit; do MUSE_QA_ENGINE=$engine QA_ARTIFACTS=qa-artifacts/space-$engine node scripts/qa-muse.mjs; done
+          for pass in 1 2; do QA_ARTIFACTS=qa-artifacts/space-native-$pass node scripts/qa-muse-native.mjs; done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: muse-space-qa
+          path: qa-artifacts/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: muse-space-import
+          path: dist-muse-space/
+  publish-canvas-handoff:
+    needs: [canvas-double-check, godot-web, space-package]
+    if: needs.space-package.result == 'success' && needs.canvas-double-check.result == 'success' && needs.godot-web.result == 'success' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -147,6 +188,10 @@ jobs:
         with:
           name: muse-godot-full-campaign
           path: ${{ runner.temp }}/muse-ready/full
+      - uses: actions/download-artifact@v4
+        with:
+          name: muse-space-import
+          path: ${{ runner.temp }}/muse-ready/space
       - name: Publish verified package within main/muse-ready
         run: |
           set -euo pipefail
@@ -163,6 +208,7 @@ jobs:
           test -s "$RUNNER_TEMP/muse-ready/full/index.wasm"
           (cd "$RUNNER_TEMP/muse-ready" && sha256sum -c SHA256SUMS.txt)
           (cd "$RUNNER_TEMP/muse-ready/full" && sha256sum -c SHA256SUMS.txt)
+          (cd "$RUNNER_TEMP/muse-ready/space" && sha256sum -c SHA256SUMS.txt)
           if find "$RUNNER_TEMP/muse-ready" -type f -size +95M | grep -q .; then exit 1; fi
           printf '\nVerified full package: full/index.html (serve the directory intact).\n' >> "$RUNNER_TEMP/muse-ready/README.md"
           rm -rf muse-ready

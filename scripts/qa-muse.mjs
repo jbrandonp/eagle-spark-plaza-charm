@@ -10,6 +10,7 @@ const report=[]
 const profiles=[["desktop",{width:1366,height:768},false],["portrait",{width:390,height:844},true],["landscape",{width:844,height:390},true]]
 async function open(page){
  await page.goto(url)
+ if(process.env.MUSE_SPACE==="1")await page.getByRole("button",{name:"Jouer — version légère 2D"}).click()
  await page.locator("main[data-game-ready=true]").waitFor({timeout:30000})
  await page.getByRole("heading",{name:"Ombres de l’Abîme"}).waitFor()
 }

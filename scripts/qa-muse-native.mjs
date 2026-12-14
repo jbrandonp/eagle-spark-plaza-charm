@@ -17,6 +17,7 @@ try{
   page.on("pageerror",e=>errors.push(e.message))
   page.on("console",m=>{if(m.text().includes("SCRIPT ERROR"))errors.push(m.text());if(m.type()==="error")console.error(name,m.text())})
   await page.goto(url+"?qa_native=1",{waitUntil:"domcontentloaded"})
+  if(process.env.MUSE_SPACE==="1")await page.getByRole("button",{name:"Jouer — campagne 3D complète"}).click()
   await page.waitForFunction(()=>window.__sotaNative?.scene==="town",undefined,{timeout:120000})
   await page.screenshot({path:out+"/"+name+"-town.png"})
   const box=await page.locator("canvas").boundingBox();assert.ok(box)
@@ -59,6 +60,7 @@ try{
   await page.waitForFunction(()=>window.__sotaNative.scene==="expedition")
   assert.equal((await pos(page)).class,selected)
   assert.deepEqual(errors,[],name+" script errors");assert.deepEqual(external,[],name+" external requests")
+  if(process.env.MUSE_SPACE==="1"){const stage=await page.locator("#stage").boundingBox(),bar=await page.locator("#gamebar").boundingBox();assert.ok(stage.y>=bar.y+bar.height-1,"launcher toolbar outside gameplay")}
   await page.screenshot({path:out+"/"+name+"-expedition.png"})
   rows.push({name,boot:true,expedition:true,movement:true,dodge:true,skill:true,save:true,pause:true,transfer:true,resume:true,externalRequests:external.length,touch:mobile})
   await context.close()
