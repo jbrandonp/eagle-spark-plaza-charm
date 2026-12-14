@@ -5,6 +5,7 @@
  const base=new URL("./",document.baseURI);
  const url=path=>new URL(path,base).href;
  const secure=window.isSecureContext&&!!globalThis.crypto?.subtle;
+ if(manifest?.source){$("build").textContent="Compilation "+manifest.source.slice(0,12);$("build").title=manifest.source}
  const diagnostics=[["WebAssembly",typeof WebAssembly==="object"],["WebGL 2",(()=>{try{const gl=document.createElement("canvas").getContext("webgl2");if(gl)gl.getExtension("WEBGL_lose_context")?.loseContext();return !!gl}catch{return false}})()],["Vérification SHA-256",secure],["AudioWorklet",!!window.AudioContext&&"audioWorklet" in AudioContext.prototype],["IndexedDB",(()=>{try{return !!window.indexedDB}catch{return false}})()],["Stockage local",(()=>{try{const k="sota-diagnostic";localStorage.setItem(k,"1");localStorage.removeItem(k);return true}catch{return false}})()]];
  for(const [name,ok] of diagnostics){const li=document.createElement("li");li.textContent=name+" : "+(ok?"disponible":"indisponible");$("diagnostics").append(li)}
  let busy=false,engine=null,watchdog=null,resize=null,lastProgress=0;

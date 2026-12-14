@@ -2,6 +2,7 @@ import assert from "node:assert/strict"
 import {readFileSync,writeFileSync,mkdirSync,cpSync,readdirSync,rmSync,statSync} from "node:fs"
 import {resolve,join} from "node:path"
 import {createHash} from "node:crypto"
+import {execFileSync} from "node:child_process"
 const [canvasDir="dist-muse",nativeDir="dist-muse-native",dest="dist-muse-space"]=process.argv.slice(2)
 const hash=b=>createHash("sha256").update(b).digest("hex")
 const read=(dir,p)=>readFileSync(join(dir,p))
@@ -28,7 +29,9 @@ for(let offset=0,index=0;offset<wasm.length;offset+=chunkSize,index++){
 }
 assert.ok(Buffer.concat(parts.map(p=>read(dest,p.path))).equals(wasm),"chunk roundtrip")
 for(const name of ["index.js","index.pck","index.png","index.audio.position.worklet.js","index.audio.worklet.js","GODOT-LICENSE.txt","GODOT-COPYRIGHT.txt"])cpSync(join(nativeDir,name),join(dest,"assets/full",name))
-const manifest={schema:1,wasm:{bytes:wasm.length,sha256:hash(wasm),parts},pck:{bytes:pck.length,sha256:hash(pck)},godot:config}
+const source=process.env.GITHUB_SHA??execFileSync("git",["rev-parse","HEAD"],{encoding:"utf8"}).trim()
+assert.match(source,/^[a-f0-9]{40}$/,"Exact package revision")
+const manifest={schema:1,source,wasm:{bytes:wasm.length,sha256:hash(wasm),parts},pck:{bytes:pck.length,sha256:hash(pck)},godot:config}
 put("assets/manifest.js","window.SOTA_MANIFEST = "+JSON.stringify(manifest)+";\n")
 const paths=(dir,prefix="")=>readdirSync(dir,{withFileTypes:true}).flatMap(e=>e.isDirectory()?paths(join(dir,e.name),prefix+e.name+"/"):[prefix+e.name]).sort()
 const all=paths(dest);for(const path of all)assert.ok(statSync(join(dest,path)).size<=6_000_000,"Host file budget exceeded: "+path)
