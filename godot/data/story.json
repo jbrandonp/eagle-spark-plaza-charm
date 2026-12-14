@@ -1,0 +1,54 @@
+{
+  "version": 1,
+  "act": "Le nom des morts",
+  "intro": "Veyre a payé la mort avec des noms. Le dernier glas a rappelé les débiteurs. Descends jusqu’à la cloche et découvre ce qui a été donné en échange.",
+  "factions": [
+    {
+      "name": "Le Registre",
+      "body": "Les clercs gardent les noms, les dettes et les rites d'inhumation."
+    },
+    {
+      "name": "Les Fondeurs",
+      "body": "Leurs fourneaux changent les prières et les os en bronze."
+    },
+    {
+      "name": "Les Sans-Nom",
+      "body": "Les morts auxquels le registre a refusé une dernière inscription."
+    }
+  ],
+  "chapters": [
+    {
+      "floor": 1,
+      "title": "La dette du seuil",
+      "objective": "Vaincre le Gardien du seuil",
+      "intro": "Le fer du portail porte des noms de vivants. Le Gardien réclame le tien.",
+      "after": "Il a laissé la clé sans demander de nom. Descends.",
+      "hint": "Avance, puis recule lorsque le sol s'allume. Un coup de base réussi rend une ressource à ta classe."
+    },
+    {
+      "floor": 2,
+      "title": "Le chœur sans voix",
+      "objective": "Faire taire le Chœur des cryptes",
+      "intro": "Chaque caveau répète le dernier mot du précédent.",
+      "after": "Le silence est une réponse. Le registre continue vers les fourneaux.",
+      "hint": "Les chauves-cryptes contournent. Garde un passage ouvert et surveille tes réserves."
+    },
+    {
+      "floor": 3,
+      "title": "Le compte des fondeurs",
+      "objective": "Abattre l'Acolyte de la cloche",
+      "intro": "Le bronze garde les empreintes des vivants. Qui a fait fondre les noms ?",
+      "after": "La route du clocher est ouverte. Ce qui attend ne connaît plus son propre nom.",
+      "hint": "Les cultistes reculent et tirent. Utilise les angles et les murs comme couverture."
+    },
+    {
+      "floor": 4,
+      "title": "Le dernier glas",
+      "objective": "Vaincre le Sacristain endeuillé",
+      "intro": "L'homme au bout du registre a enterré son nom avant tous les autres.",
+      "after": "La cloche ne doit plus rien. Récupère son legs, puis quitte le clocher.",
+      "hint": "Écoute les annonces, garde du souffle et quitte les cercles avant qu'ils ne se ferment."
+    }
+  ],
+  "epilogue": "Le lendemain, les familles de Veyre écrivent elles-mêmes les épitaphes. Quelques places restent vides. Pour la première fois, le silence leur appartient."
+}

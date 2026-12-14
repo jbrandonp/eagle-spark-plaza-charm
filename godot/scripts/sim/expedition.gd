@@ -105,6 +105,8 @@ var exit_warning: bool = false
 var lore_seen: Array[String] = []
 var lore_nodes: Array[Dictionary] = []
 var lore_data: Array = []
+var story:Dictionary={}
+var completed_chapters:Array[int]=[]
 
 func _init(campaign:Dictionary, combat:Dictionary, traits:Dictionary, class_data:Dictionary, floor_data:Array, selected:String, seed_number:int)->void:
 	rules=campaign
@@ -175,6 +177,7 @@ func load_floor(index:int)->void:
 	for spawn in plan["spawns"]:
 		spawn_enemy(String(spawn["enemy"]),String(spawn["rank"]),center(spawn["tile"]),false)
 	message="%s — trouve le gardien."%floors[index-1]["name"]
+	if not story.is_empty():message=story["chapters"][index-1]["intro"]
 	place_lore()
 	shrine_used=false
 	shrine_bonus=0;shrine_slow=0;stealth_timer=0;shred=false;buffs.clear();skill_cds.clear()
@@ -316,7 +319,8 @@ func finish_objective(e:Dictionary)->void:
 	var rank:String=e["rank"]
 	if rank=="guardian" or rank=="boss":
 		objective_dead=true
-		message="Le gardien tombe. La sortie est ouverte."
+		if not completed_chapters.has(floor_index):completed_chapters.append(floor_index)
+		message=story["chapters"][floor_index-1]["after"] if not story.is_empty() else "Le gardien tombe. La sortie est ouverte."
 		if rank=="boss":
 			for other in enemies:
 				if bool(other["summoned"]):other["hp"]=0.0
@@ -828,6 +832,12 @@ func equip_best()->void:
 		if not Catalog.valid_item(catalog,it):continue
 		var b:=Catalog.by_id(catalog["bases"],it["baseId"])
 		var slot:String=b["slot"] if b["slot"]!="ring" else "ring1" if not equipment.has("ring1") else "ring2"
+		if slot=="weapon":
+			var compatible:bool=true
+			for id in selected_skills:
+				var skill:=Catalog.by_id(catalog["skills"],id)
+				if not skill["tags"].is_empty() and not skill["tags"].any(func(tag:String)->bool:return b["tags"].has(tag)):compatible=false
+			if not compatible:continue
 		var delta:float=item_score(it)-item_score(equipment.get(slot,{}))
 		if delta>gain:
 			var proposed:Dictionary=equipment.duplicate()
@@ -913,7 +923,7 @@ func interact()->void:
 			message="Le legs est au sol. F à nouveau pour partir sans lui."
 			return
 		outcome="win"
-		message="Veyre a encore un ciel. Échap : retour."
+		message=story.get("epilogue","Veyre a encore un ciel. Échap : retour.")
 
 func place_lore()->void:
 	lore_nodes.clear()
@@ -947,7 +957,7 @@ func snapshot()->Dictionary:
 		var row:Dictionary=d.duplicate(true)
 		row["pos"]=pack_point(d["pos"])
 		stored_drops.append(row)
-	return {"layout_version":layout_version,"rewarded":rewarded.duplicate(),"discovered":discovered.duplicate(),"floor_kills":floor_kills,"chest_opened":chest_opened,"attribute_points":attribute_points,"run_damage":run_damage,"run_potions":run_potions,"run_dodges":run_dodges,"equipment":equipment.duplicate(true),"ranks":ranks.duplicate(),"selected_skills":selected_skills.duplicate(),"allocated":allocated.duplicate(),"shrine_used":shrine_used,"shrine_bonus":shrine_bonus,"shrine_slow":shrine_slow,"protected_gold":protected_gold,"bell_hits":bell_hits,"version":1,"class":class_id,"seed":str(seed_value),"rng":str(rng.state),"floor":floor_index,"pos":pack_point(pos),"hp":hp,"max_hp":max_hp,"mana":mana,"max_mana":max_mana,"stamina":stamina,"armor":armor,"ar":attack_rating,"gold":gold,"level":level,"xp":xp,"skill_points":skill_points,"primary_rank":primary_rank,"secondary_rank":secondary_rank,"potions":potions.duplicate(),"inventory":inventory.duplicate(true),"weapon_power":weapon_power,"weapon_name":weapon_name,"enemies":stored_enemies,"drops":stored_drops,"next_id":next_id,"objective_dead":objective_dead,"boss_engaged":boss_engaged,"vow":vow,"deaths":deaths,"kills":kills,"seconds":seconds,"lore_seen":lore_seen.duplicate(),"outcome":outcome}
+	return {"completed_chapters":completed_chapters.duplicate(),"layout_version":layout_version,"rewarded":rewarded.duplicate(),"discovered":discovered.duplicate(),"floor_kills":floor_kills,"chest_opened":chest_opened,"attribute_points":attribute_points,"run_damage":run_damage,"run_potions":run_potions,"run_dodges":run_dodges,"equipment":equipment.duplicate(true),"ranks":ranks.duplicate(),"selected_skills":selected_skills.duplicate(),"allocated":allocated.duplicate(),"shrine_used":shrine_used,"shrine_bonus":shrine_bonus,"shrine_slow":shrine_slow,"protected_gold":protected_gold,"bell_hits":bell_hits,"version":1,"class":class_id,"seed":str(seed_value),"rng":str(rng.state),"floor":floor_index,"pos":pack_point(pos),"hp":hp,"max_hp":max_hp,"mana":mana,"max_mana":max_mana,"stamina":stamina,"armor":armor,"ar":attack_rating,"gold":gold,"level":level,"xp":xp,"skill_points":skill_points,"primary_rank":primary_rank,"secondary_rank":secondary_rank,"potions":potions.duplicate(),"inventory":inventory.duplicate(true),"weapon_power":weapon_power,"weapon_name":weapon_name,"enemies":stored_enemies,"drops":stored_drops,"next_id":next_id,"objective_dead":objective_dead,"boss_engaged":boss_engaged,"vow":vow,"deaths":deaths,"kills":kills,"seconds":seconds,"lore_seen":lore_seen.duplicate(),"outcome":outcome}
 
 func restore(saved:Dictionary)->bool:
 	if int(saved.get("version",0))!=1 or saved.get("class","")!=class_id or str(saved.get("seed",""))!=str(seed_value):return false
@@ -1040,6 +1050,10 @@ func restore(saved:Dictionary)->bool:
 		rewarded=saved.get("rewarded",{}).duplicate() if saved.get("rewarded") is Dictionary else {}
 		discovered=saved.get("discovered",{}).duplicate() if saved.get("discovered") is Dictionary else {}
 		floor_kills=maxi(0,int(saved.get("floor_kills",0)))
+		completed_chapters.clear()
+		if saved.get("completed_chapters") is Array:
+			for ch in saved["completed_chapters"]:
+				if int(ch) in [1,2,3,4] and not completed_chapters.has(int(ch)):completed_chapters.append(int(ch))
 		chest_opened=bool(saved.get("chest_opened",false))
 		run_damage=maxf(0,float(saved.get("run_damage",0)))
 		run_potions=maxi(0,int(saved.get("run_potions",0)))

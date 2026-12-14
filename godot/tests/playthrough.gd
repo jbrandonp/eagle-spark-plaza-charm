@@ -1,0 +1,113 @@
+extends SceneTree
+## Automated player: only invokes the same native simulation commands as the scene.
+## A completed attempt does not imply a win or human acceptance.
+const Expedition=preload("res://scripts/sim/expedition.gd")
+func data(name:String)->Variant:
+	return JSON.parse_string(FileAccess.get_file_as_string("res://data/"+name+".json"))
+func _initialize()->void:
+	call_deferred("run_matrix")
+
+func nearest_enemy(sim:RefCounted)->Dictionary:
+	var best:Dictionary={}
+	var distance:float=INF
+	for e in sim.enemies:
+		if float(e["hp"])<=0:continue
+		var d:float=sim.pos.distance_to(e["pos"])
+		if d<distance:best=e;distance=d
+	return best
+
+func dangerous(sim:RefCounted)->Vector2:
+	for w in sim.warnings:
+		if float(w["left"])>0.23:continue
+		var delta:Vector2=sim.pos-Vector2(w["pos"])
+		var threat:bool=delta.length()<float(w["radius"])+0.4
+		if w["shape"] in ["line","projectile"]:
+			var dir:Vector2=w["direction"]
+			threat=delta.dot(dir)>0 and delta.dot(dir)<(4 if w["shape"]=="line" else 10) and absf(delta.cross(dir))<0.9
+		if not threat:continue
+		var away:=delta.normalized()
+		if away.length()<0.1:away=Vector2.RIGHT
+		if w["shape"] in ["line","projectile"]:away=Vector2(w["direction"]).orthogonal()
+		for angle in [0.0,PI/2,-PI/2,PI]:
+			var choice:=away.rotated(angle)
+			if sim.valid_position(sim.pos+choice*1.1):return choice
+	return Vector2.ZERO
+
+func can_cast(sim:RefCounted,primary:bool,aim:Vector2)->bool:
+	var s:Dictionary=sim.skill_def(primary)
+	if float(sim.skill_cds.get(s["id"],0))>0 or sim.mana<float(s["mana"]) or sim.stamina<float(s["stamina"]) or sim.windup>0:return false
+	if s["delivery"]=="self":return true
+	var distance:float=sim.pos.distance_to(aim)
+	var reach:float=float(s["radius"]) if s["delivery"]=="nova" else maxf(float(s["range"]),float(s["speed"])*float(s["lifetime"])) if s["delivery"]=="projectile" else float(s["range"])
+	return distance<reach and sim.clear_line(sim.pos,aim)
+
+func attempt(selected:String,seed_value:int,vow:bool)->Dictionary:
+	var sim:=Expedition.new(data("campaign"),data("balance"),data("design_v3"),data("classes"),data("floors"),selected,seed_value)
+	var dt:float=1.0/30.0
+	var previous_floor:int=0
+	var samples:Array[float]=[]
+	var steps:int=0
+	var begin:int=Time.get_ticks_usec()
+	var completed:int=0
+	var target:Dictionary={}
+	for i in range(27000):
+		steps+=1
+		if sim.outcome=="win":break
+		if sim.outcome=="dead":
+			if sim.deaths>=5:break
+			sim.interact();previous_floor=0
+		if previous_floor!=sim.floor_index:
+			previous_floor=sim.floor_index;sim.vow=vow
+			for p in range(2):
+				for j in range(2):sim.buy_potion(p)
+		if i%30==0:
+			while sim.skill_points>0:
+				var prior:int=sim.skill_points
+				sim.upgrade(selected=="ashen" or selected=="nightwire")
+				if sim.skill_points==prior:sim.upgrade(selected=="lector")
+				if sim.skill_points==prior:break
+			while sim.attribute_points>0:
+				if not sim.allocate_attribute("vit" if sim.attribute_points%2==0 else "dex"):break
+			sim.equip_best()
+		if sim.hp<sim.max_hp*0.52:sim.potion(0)
+		if sim.mana<sim.max_mana*0.3:sim.potion(1)
+		if sim.objective_dead:
+			completed=maxi(completed,sim.floor_index)
+			var objective:Vector2=Expedition.center(sim.plan["boss"])
+			if sim.pos.distance_to(objective)<1.9:sim.interact()
+			elif i%15==0:sim.set_click(objective)
+		elif i%15==0 or target.is_empty() or float(target.get("hp",0))<=0:
+			target=nearest_enemy(sim)
+			if not target.is_empty():sim.set_click(target["pos"])
+		var aim:Vector2=target.get("pos",sim.pos)
+		var avoid:=dangerous(sim)
+		var basic:bool=not target.is_empty() and float(target.get("hp",0))>0 and sim.pos.distance_to(aim)<float(sim.gear["range"])+0.18
+		var primary:bool=not sim.objective_dead and can_cast(sim,true,aim)
+		var secondary:bool=not sim.objective_dead and not primary and can_cast(sim,false,aim)
+		var start:int=Time.get_ticks_usec()
+		sim.tick(dt,avoid,aim,basic and not primary and not secondary,primary,secondary,avoid.length()>0.1 and sim.stamina>=25)
+		if i%10==0:samples.append(float(Time.get_ticks_usec()-start)/1000.0)
+		if avoid.length()>0.1 and not target.is_empty() and float(target.get("hp",0))>0:sim.set_click(target["pos"])
+		if not is_finite(sim.hp) or not sim.valid_position(sim.pos):return {"error":"invalid simulation state","class":selected,"seed":seed_value,"vow":vow}
+	samples.sort()
+	return {"class":selected,"seed":seed_value,"vow":vow,"outcome":sim.outcome,"floors_cleared":completed,"level":sim.level,"seconds":snappedf(sim.seconds,0.1),"deaths":sim.deaths,"kills":sim.kills,"potions":sim.run_potions,"dodges":sim.run_dodges,"damage":snappedf(sim.run_damage,0.1),"steps":steps,"cpu_seconds":float(Time.get_ticks_usec()-begin)/1000000.0,"p95_tick_ms":samples[floori((samples.size()-1)*0.95)] if not samples.is_empty() else 0.0}
+
+func run_matrix()->void:
+	var full:bool=OS.get_cmdline_user_args().has("--full")
+	var seeds:Array=[7,12,22,42,99] if full else [12]
+	var rows:Array=[]
+	var failed:bool=false
+	for selected in ["ashen","lector","nightwire"]:
+		for seed_value in seeds:
+			for vow in [false,true]:
+				var row:=attempt(selected,seed_value,vow)
+				rows.append(row)
+				failed=failed or row.has("error")
+				print("PLAYTEST ",JSON.stringify(row))
+	var summary:Dictionary={"attempts":rows.size(),"wins":rows.filter(func(row:Dictionary)->bool:return row.get("outcome")=="win").size(),"rows":rows,"note":"Bot actions only; CPU tick duration excludes rendering. Losses are reported, not disguised as wins."}
+	var dir:String=ProjectSettings.globalize_path("res://../qa-artifacts")
+	DirAccess.make_dir_recursive_absolute(dir)
+	var file:=FileAccess.open(dir+"/godot-playtests.json",FileAccess.WRITE)
+	if file!=null:file.store_string(JSON.stringify(summary,"  "))
+	print("MATRIX ",JSON.stringify({"attempts":summary["attempts"],"wins":summary["wins"]}))
+	quit(1 if failed else 0)

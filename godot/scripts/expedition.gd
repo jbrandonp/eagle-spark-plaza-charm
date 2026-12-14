@@ -32,6 +32,8 @@ var chest_view:MeshInstance3D
 var bag_panel:PanelContainer
 var bag_list:VBoxContainer
 var map_panel:Control
+var journal_panel:PanelContainer
+var journal_text:RichTextLabel
 var autosave_timer:float=0
 var aim:=Vector2.ZERO
 var enemy_colors:Dictionary={"bone_thrall":"#cbbba4","crypt_bat":"#6d5a78","ash_cultist":"#a25639","grave_brute":"#72614f","mournful_sacristan":"#b58d57"}
@@ -57,6 +59,8 @@ func box(parent:Node3D,size:Vector3,color:Color)->MeshInstance3D:
 func _ready()->void:
 	sim=Expedition.new(data("campaign"),data("balance"),data("design_v3"),data("classes"),data("floors"),String(Game.class_id),Game.run_seed)
 	sim.lore_data=data("lore")
+	sim.story=data("story")
+	sim.message=sim.story["intro"]
 	sim.place_lore()
 	audio=AudioDirector.new()
 	add_child(audio)
@@ -124,7 +128,7 @@ func _ready()->void:
 	var actions:=HBoxContainer.new()
 	actions.position=Vector2(24,200)
 	ui.add_child(actions)
-	for action in [["Équiper le meilleur","equip"],["+ Sort 1","primary"],["+ Sort 2","secondary"],["Serment du fer","vow"],["Sauver","save"],["Charger","load"],["Musique","music"],["SFX","sfx"],["Talents","talents"],["Sac","bag"],["Carte","map"]]:
+	for action in [["Équiper le meilleur","equip"],["+ Sort 1","primary"],["+ Sort 2","secondary"],["Serment du fer","vow"],["Sauver","save"],["Charger","load"],["Musique","music"],["SFX","sfx"],["Talents","talents"],["Sac","bag"],["Carte","map"],["Journal","journal"]]:
 		var button:=Button.new()
 		button.text=action[0]
 		button.pressed.connect(menu_action.bind(action[1]))
@@ -153,6 +157,17 @@ func _ready()->void:
 	map_panel.size=Vector2(480,480)
 	ui.add_child(map_panel)
 	map_panel.hide()
+	journal_panel=PanelContainer.new()
+	journal_panel.position=Vector2(24,245)
+	ui.add_child(journal_panel)
+	journal_text=RichTextLabel.new()
+	journal_text.custom_minimum_size=Vector2(740,500)
+	journal_text.bbcode_enabled=false
+	journal_panel.add_child(journal_text)
+	journal_panel.hide()
+	if Game.resume_requested:
+		Game.resume_requested=false
+		load_run()
 	rebuild_floor()
 	update_visuals()
 
@@ -167,13 +182,18 @@ func menu_action(action:String)->void:
 		"load":load_run()
 		"music":audio.toggle_music()
 		"sfx":audio.toggle_sfx()
+		"journal":
+			journal_panel.visible=not journal_panel.visible
+			bag_panel.hide();skills_panel.hide()
+			if journal_panel.visible:refresh_journal()
 		"bag":
+			journal_panel.hide()
 			bag_panel.visible=not bag_panel.visible
 			skills_panel.hide()
 			if bag_panel.visible:refresh_bag()
 		"map":map_panel.visible=not map_panel.visible
 		"talents":
-			bag_panel.hide()
+			bag_panel.hide();journal_panel.hide()
 			skills_panel.visible=not skills_panel.visible
 			if skills_panel.visible:refresh_skills()
 
@@ -232,6 +252,18 @@ func allocate_stat(key:String)->void:
 	sim.allocate_attribute(key);refresh_bag()
 func respec()->void:
 	sim.reset_talents();refresh_bag()
+
+func refresh_journal()->void:
+	var lines:Array[String]=[str(sim.story["act"]),str(sim.story["intro"]),""]
+	for chapter in sim.story["chapters"]:
+		if int(chapter["floor"])>sim.floor_index:continue
+		lines.append(("[✓] " if sim.completed_chapters.has(int(chapter["floor"])) else "[ ] ")+str(chapter["title"])+" — "+str(chapter["objective"]))
+		lines.append(str(chapter["hint"]))
+	lines.append("\nFragments : %d / %d"%[sim.lore_seen.size(),sim.lore_data.size()])
+	for entry in sim.lore_data:
+		if sim.lore_seen.has(entry["id"]):lines.append(str(entry["title"])+" — "+str(entry["body"]))
+	lines.append("\nExpédition : %d s | morts %d | dégâts reçus %.0f | esquives %d | fioles %d"%[sim.seconds,sim.deaths,sim.run_damage,sim.run_dodges,sim.run_potions])
+	journal_text.text="\n".join(lines)
 
 func refresh_skills()->void:
 	for child in skill_list.get_children():
@@ -415,9 +447,9 @@ func _physics_process(delta:float)->void:
 	visual_dt=delta
 	if Input.is_action_just_pressed("inventory"):menu_action("bag")
 	if Input.is_action_just_pressed("map"):menu_action("map")
-	if skills_panel.visible or bag_panel.visible:
+	if skills_panel.visible or bag_panel.visible or journal_panel.visible:
 		update_visuals()
-		if Input.is_action_just_pressed("pause"):skills_panel.hide();bag_panel.hide()
+		if Input.is_action_just_pressed("pause"):skills_panel.hide();bag_panel.hide();journal_panel.hide()
 		return
 	var axis:=Vector2(Input.get_axis("move_left","move_right"),Input.get_axis("move_back","move_forward"))
 	var wish:=Movement.wish(camera.global_transform.basis,axis)
@@ -457,6 +489,7 @@ func load_run()->void:
 		return
 	var candidate:RefCounted=Expedition.new(data("campaign"),data("balance"),data("design_v3"),data("classes"),data("floors"),str(saved.get("class","ashen")),str(saved.get("seed","1")).to_int())
 	candidate.lore_data=data("lore")
+	candidate.story=data("story")
 	if not candidate.restore(saved):
 		sim.message="Sauvegarde native incompatible."
 		return
