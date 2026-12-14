@@ -16,6 +16,7 @@ const visible=(w,a)=>P.lineOfSight(w.tiles,w.mapW,w.mapH,P.tileAt(w.player.x,w.p
 const aim=(w,p)=>{w.aimX=p.x;w.aimZ=p.z}
 const click=(w,p)=>{aim(w,p);W.clickAt(w,0)}
 const supply=w=>buildIndex>=0||w.classId==="nightwire"
+const ranged=w=>w.classId==="lector"&&buildIndex===2||w.classId==="nightwire"&&buildIndex===1
 const refine=w=>w.classId==="lector"&&buildIndex===2||w.classId==="vigile"&&buildIndex===0||w.classId==="nightwire"&&(buildIndex<=1)
 const score=(w,d)=>d.maxHp*(supply(w)?.85:.45)+d.armor*(supply(w)?1.15:.55)+d.maxMana*.14+d.ar*.12+(d.dmin+d.dmax)*d.aps*1.6+d.thorns*3+d.crit*20+Object.values(d.flat).reduce((a,b)=>a+b,0)*2+Object.values(d.res).reduce((a,b)=>a+b,0)*(supply(w)?60:25)+d.move*5+d.uniques.length*7
 function build(w){
@@ -102,8 +103,30 @@ function castable(w,id,target){
  if(!s||s.passive||p.swing||p.mana<s.mana||p.stamina<s.stamina+(supply(w)?25:12)||(p.cds[id]??0)>0||w.dodgeRecovery>0)return false
  if(s.delivery==="self"){if(s.consumePotion)return p.hp<W.derive(w).maxHp*.6&&p.potions.includes("hp");if(s.stealth)return p.hp<W.derive(w).maxHp*.55&&p.stealth<=0&&distance(p,target)<3;return !!target&&distance(p,target)<4}
  if(!target||!visible(w,target))return false
- const reach=s.delivery==="projectile"?Math.min(s.range||8,s.speed*s.lifetime):s.delivery==="nova"?s.radius:s.range
+ const reach=s.delivery==="projectile"?(ranged(w)?Math.min(10,s.speed*s.lifetime*.8):Math.min(s.range||8,s.speed*s.lifetime)):s.delivery==="nova"?s.radius:s.range
  return distance(p,target)<=reach
+}
+// Ranged pilots move through ordinary directional inputs. Prefer open ground
+// at useful casting distance, not melee auto-attack or repeated dodge spam.
+function rangedMove(w,target){
+ const p=w.player,d=distance(p,target),tiles=W.routeTiles(w)
+ if(d>8||!visible(w,target))return null
+ const nearby=w.actors.filter(a=>!a.dead&&distance(p,a)<4)
+ const closest=nearby.sort((a,b)=>distance(p,a)-distance(p,b))[0]??target
+ const a=Math.atan2(p.z-closest.z,p.x-closest.x)
+ const desired=d<3.8?5.5:6.5
+ let best=null,bestScore=-Infinity
+ for(const offset of [0,Math.PI/4,-Math.PI/4,Math.PI/2,-Math.PI/2,Math.PI]){
+  const x=Math.cos(a+offset),z=Math.sin(a+offset)
+  const next={x:p.x+x*1.1,z:p.z+z*1.1}
+  if(![[-.4,0],[.4,0],[0,-.4],[0,.4],[0,0]].every(([dx,dz])=>{const t=P.tileAt(next.x+dx,next.z+dz);return P.walkable(tiles,w.mapW,w.mapH,t.tx,t.tz)}))continue
+  if(!P.lineOfSight(tiles,w.mapW,w.mapH,P.tileAt(next.x,next.z),P.tileAt(target.x,target.z)))continue
+  const gap=nearby.length?Math.min(...nearby.map(a=>distance(next,a))):distance(next,target)
+  const score=Math.min(gap,5)*2-Math.abs(distance(next,target)-desired)
+  if(score>bestScore){bestScore=score;best={x,z}}
+ }
+ if(!best||d>=4.5&&nearby.length===0)return null
+ return best
 }
 function attempt(cls,seed){
  let w=W.createWorld(cls,seed,true)
@@ -143,16 +166,21 @@ function attempt(cls,seed){
   if(w.town){if(distance(p,w.townGate)<1.6)W.interact(w);else if(ticks%12===0||!w.dest)click(w,w.townGate);W.step(w,dt);continue}
   if(ticks%12===0||!enemy||enemy.dead){
    const boss=w.locked?w.actors.find(a=>!a.dead&&a.rank==="boss"):null
-   enemy=boss??nearest(w,w.actors.filter(a=>!a.dead&&(!w.objectiveDead||distance(p,a)<4)))
+   enemy=boss??nearest(w,w.actors.filter(a=>!a.dead&&(!w.objectiveDead||(!ranged(w)&&distance(p,a)<4))))
    if(w.locked&&enemy&&w.arena&&!(enemy.x>w.arena.x&&enemy.z>w.arena.z&&enemy.x<w.arena.x+w.arena.w&&enemy.z<w.arena.z+w.arena.h))enemy=w.actors.find(a=>!a.dead&&a.rank==="boss")??null
   }
+  if(ranged(w)&&w.objectiveDead)enemy=null
   if(enemy&&!enemy.dead){
    aim(w,enemy)
    const id=p.bar.primary,id2=p.bar.secondary
+   const kite=ranged(w)?rangedMove(w,enemy):null
    if(refine(w)&&D.SKILL_MAP[id2]?.delivery==="self"&&castable(w,id2,enemy)&&!p.statuses.some(s=>s.id===D.SKILL_MAP[id2].buff?.id&&s.left>1))W.requestSkill(w,"secondary")
    else if(castable(w,id,enemy))W.requestSkill(w,"primary")
    else if(castable(w,id2,enemy))W.requestSkill(w,"secondary")
-   if(ticks%10===0||w.targetId!==enemy.id)W.clickAt(w,0)
+   if(kite){w.joyX=(kite.x-kite.z)/Math.SQRT2;w.joyY=-(kite.x+kite.z)/Math.SQRT2}
+   else if(ranged(w)&&visible(w,enemy)&&distance(p,enemy)>d.range&&distance(p,enemy)<8){
+    if(w.targetId||w.dest){const dx=p.x-enemy.x,dz=p.z-enemy.z,n=Math.hypot(dx,dz)||1;w.joyX=(dx-dz)/n/Math.SQRT2*.1;w.joyY=-(dx+dz)/n/Math.SQRT2*.1}
+   }else if(ticks%10===0||w.targetId!==enemy.id)W.clickAt(w,0)
   }else{
    if(ticks%12===0||!destination){
     const drops=w.drops.filter(dr=>dr.gold>0||dr.item&&(dr.item.baseId.startsWith("potion")?p.potions.includes(null):p.inv.includes(null)))
@@ -166,7 +194,7 @@ function attempt(cls,seed){
    if(distance(p,destination)<1.2){W.interact(w);destination=null}
    else if(ticks%10===0||!w.dest)click(w,destination)
   }
-  W.step(w,dt)
+  W.step(w,dt);w.joyX=0;w.joyY=0
   if(ticks%30===0){const now={x:p.x,z:p.z};if(distance(now,lastPosition)<.1)stuck++;else stuck=0;lastPosition=now;if(stuck>30){enemy=null;destination=null;stuck=0}}
  }
  return {class:cls,seed,goal,build:buildIndex,specialization:w.specialization,bar:[w.player.bar.primary,w.player.bar.secondary],outcome:reason,floor:w.floorIndex,maxFloor,highestTier:w.highestChallenge,level:w.player.level,kills:w.metrics.kills,deaths:w.metrics.deaths,dodges:w.metrics.dodges,seconds:w.metrics.activeSeconds,cpuSeconds:(performance.now()-began)/1000,minHpRatio:minHp,saveRounds,floorsVisited:floors.size,tierResults,position:[w.player.x,w.player.z],lastLog:w.log,objectiveDead:w.objectiveDead,target:w.targetId,destination:w.dest,remaining:w.actors.filter(a=>!a.dead).map(a=>({id:a.id,hp:a.hp,x:a.x,z:a.z})).slice(0,12),ticks}
