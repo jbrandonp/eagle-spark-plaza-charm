@@ -116,6 +116,8 @@ var lore_nodes: Array[Dictionary] = []
 var lore_data: Array = []
 var story:Dictionary={}
 var completed_chapters:Array[int]=[]
+var bestiary:Dictionary={}
+var achievements:Array[String]=[]
 
 func _init(campaign:Dictionary, combat:Dictionary, traits:Dictionary, class_data:Dictionary, floor_data:Array, selected:String, seed_number:int)->void:
 	rules=campaign.duplicate(true)
@@ -314,6 +316,10 @@ func kill_enemy(e:Dictionary)->void:
 		return
 	rewarded[reward_id]=true
 	kills+=1
+	var creature:String=e["kind"]
+	bestiary[creature]=int(bestiary.get(creature,0))+1
+	unlock_achievement("first_blood")
+	if kills>=100:unlock_achievement("hundred")
 	if int(ranks.get("ashen_second_wind",0))>0:hp=minf(max_hp,hp+max_hp*0.08)
 	var rank:String=e["rank"]
 	var mult:Dictionary=rules["rank"][rank]
@@ -339,6 +345,9 @@ func kill_enemy(e:Dictionary)->void:
 		var item:=Catalog.make_item(catalog,rng,rarity,level+floor_index,preferred)
 		drops.append({"pos":Vector2(e["pos"])+Vector2(0.35,0),"gold":0,"rarity":rarity,"power":1.0,"name":item["name"],"item":item})
 	if rank=="guardian" or rank=="boss":finish_objective(e)
+
+func unlock_achievement(id:String)->void:
+	if not achievements.has(id):achievements.append(id)
 
 func finish_objective(e:Dictionary)->void:
 	var rank:String=e["rank"]
@@ -1079,6 +1088,9 @@ func interact()->void:
 		if challenge_tier>highest_challenge:
 			highest_challenge=challenge_tier
 			essence+=3+challenge_tier
+			if highest_challenge>=10:unlock_achievement("tier10")
+			if highest_challenge>=20:unlock_achievement("tier20")
+		if challenge_tier==0:unlock_achievement("act3" if campaign_extended else "act1")
 		message=story.get("epilogue","Veyre a encore un ciel. Échap : retour.")
 		if not campaign_extended:message+=" | Suite : Acte II"
 		else:
@@ -1117,7 +1129,7 @@ func snapshot()->Dictionary:
 		var row:Dictionary=d.duplicate(true)
 		row["pos"]=pack_point(d["pos"])
 		stored_drops.append(row)
-	return {"stash":stash.duplicate(true),"highest_challenge":highest_challenge,"campaign_extended":campaign_extended,"challenge_tier":challenge_tier,"essence":essence,"specialization":specialization,"completed_chapters":completed_chapters.duplicate(),"layout_version":layout_version,"rewarded":rewarded.duplicate(),"discovered":discovered.duplicate(),"floor_kills":floor_kills,"chest_opened":chest_opened,"attribute_points":attribute_points,"run_damage":run_damage,"run_potions":run_potions,"run_dodges":run_dodges,"equipment":equipment.duplicate(true),"ranks":ranks.duplicate(),"selected_skills":selected_skills.duplicate(),"allocated":allocated.duplicate(),"shrine_used":shrine_used,"shrine_bonus":shrine_bonus,"shrine_slow":shrine_slow,"protected_gold":protected_gold,"bell_hits":bell_hits,"version":1,"class":class_id,"seed":str(seed_value),"rng":str(rng.state),"floor":floor_index,"pos":pack_point(pos),"hp":hp,"max_hp":max_hp,"mana":mana,"max_mana":max_mana,"stamina":stamina,"armor":armor,"ar":attack_rating,"gold":gold,"level":level,"xp":xp,"skill_points":skill_points,"primary_rank":primary_rank,"secondary_rank":secondary_rank,"potions":potions.duplicate(),"inventory":inventory.duplicate(true),"weapon_power":weapon_power,"weapon_name":weapon_name,"enemies":stored_enemies,"drops":stored_drops,"next_id":next_id,"objective_dead":objective_dead,"boss_engaged":boss_engaged,"vow":vow,"deaths":deaths,"kills":kills,"seconds":seconds,"lore_seen":lore_seen.duplicate(),"outcome":outcome}
+	return {"bestiary":bestiary.duplicate(),"achievements":achievements.duplicate(),"stash":stash.duplicate(true),"highest_challenge":highest_challenge,"campaign_extended":campaign_extended,"challenge_tier":challenge_tier,"essence":essence,"specialization":specialization,"completed_chapters":completed_chapters.duplicate(),"layout_version":layout_version,"rewarded":rewarded.duplicate(),"discovered":discovered.duplicate(),"floor_kills":floor_kills,"chest_opened":chest_opened,"attribute_points":attribute_points,"run_damage":run_damage,"run_potions":run_potions,"run_dodges":run_dodges,"equipment":equipment.duplicate(true),"ranks":ranks.duplicate(),"selected_skills":selected_skills.duplicate(),"allocated":allocated.duplicate(),"shrine_used":shrine_used,"shrine_bonus":shrine_bonus,"shrine_slow":shrine_slow,"protected_gold":protected_gold,"bell_hits":bell_hits,"version":1,"class":class_id,"seed":str(seed_value),"rng":str(rng.state),"floor":floor_index,"pos":pack_point(pos),"hp":hp,"max_hp":max_hp,"mana":mana,"max_mana":max_mana,"stamina":stamina,"armor":armor,"ar":attack_rating,"gold":gold,"level":level,"xp":xp,"skill_points":skill_points,"primary_rank":primary_rank,"secondary_rank":secondary_rank,"potions":potions.duplicate(),"inventory":inventory.duplicate(true),"weapon_power":weapon_power,"weapon_name":weapon_name,"enemies":stored_enemies,"drops":stored_drops,"next_id":next_id,"objective_dead":objective_dead,"boss_engaged":boss_engaged,"vow":vow,"deaths":deaths,"kills":kills,"seconds":seconds,"lore_seen":lore_seen.duplicate(),"outcome":outcome}
 
 func restore(saved:Dictionary)->bool:
 	if int(saved.get("version",0))!=1 or saved.get("class","")!=class_id or str(saved.get("seed",""))!=str(seed_value):return false
@@ -1140,6 +1152,7 @@ func restore(saved:Dictionary)->bool:
 	if not saved.get("enemies") is Array or saved["enemies"].size()>40 or not saved.get("drops") is Array or saved["drops"].size()>1000:return false
 	if saved.get("outcome","play") not in ["play","win","dead"]:return false
 	if not saved.get("lore_seen") is Array or saved["lore_seen"].size()>16 or not saved.get("weapon_name") is String:return false
+	if not saved.get("bestiary",{}) is Dictionary or not saved.get("achievements",[]) is Array:return false
 	var seen_enemies:Dictionary={}
 	for e in saved["enemies"]:
 		if not e is Dictionary or not rules["enemies"].has(e.get("kind")) or not rules["rank"].has(e.get("rank")):return false
@@ -1164,7 +1177,7 @@ func restore(saved:Dictionary)->bool:
 		if not d is Dictionary or not point_valid(d.get("pos")) or not d.has("gold") or not d.has("rarity") or not d.has("name") or not d.has("power"):return false
 		for key in ["gold","rarity","power"]:
 			var value:Variant=d[key]
-			if not (value is int or value is float) or not is_finite(float(value)) or float(value)<0 or float(value)>1000000:return false
+			if not (value is int or value is float) or not is_finite(float(value)) or float(value)<(-1 if key=="rarity" else 0) or float(value)>1000000:return false
 		if float(d["gold"])!=int(d["gold"]) or float(d["rarity"])!=int(d["rarity"]) or int(d["rarity"])>4 or not d["name"] is String:return false
 		if d.has("item") and not Catalog.valid_item(catalog,d["item"]):return false
 	for item in saved["inventory"]:
@@ -1253,5 +1266,14 @@ func restore(saved:Dictionary)->bool:
 		shrine_bonus=clampf(float(saved.get("shrine_bonus",0)),0,60)
 		shrine_slow=clampf(float(saved.get("shrine_slow",0)),0,45)
 		bell_hits=maxi(0,int(saved.get("bell_hits",0)))
+	bestiary.clear()
+	for key in saved.get("bestiary",{}):
+		var value:Variant=saved["bestiary"][key]
+		if not rules["enemies"].has(key) or not (value is int or value is float) or not is_finite(float(value)) or float(value)!=int(value) or value<0 or value>1000000:return false
+		bestiary[key]=int(value)
+	achievements.clear()
+	for id in saved.get("achievements",[]):
+		if id not in ["first_blood","hundred","act1","act3","tier10","tier20"]:return false
+		unlock_achievement(id)
 	message="Le registre te rend ton nom. Partie chargée."
 	return true

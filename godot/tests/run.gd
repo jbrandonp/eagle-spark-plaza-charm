@@ -254,6 +254,9 @@ func _initialize() -> void:
 	var malformed_run:Dictionary=valid_snapshot.duplicate(true);malformed_run["potions"]=[1.5,2]
 	var rejected:=Expedition.new(campaign,balance,design,classes,floors,"ashen",22)
 	check(not rejected.restore(malformed_run),"fractional potions rejected")
+	check(retry.bestiary.size()==1 and retry.achievements.has("first_blood"),"bestiary and achievements awarded once")
+	var journal_copy:=Expedition.new(campaign,balance,design,classes,floors,"ashen",22)
+	check(journal_copy.restore(JSON.parse_string(JSON.stringify(retry.snapshot()))) and journal_copy.bestiary==retry.bestiary and journal_copy.achievements==retry.achievements,"bestiary and achievements persist with gold drops")
 	saver.free()
 	print("Godot foundation checks; failures: ", failures)
 	quit(1 if failures else 0)

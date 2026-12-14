@@ -23,6 +23,11 @@ jobs:
       - run: node scripts/native-content.mjs --check
       - run: node scripts/test-content-roundtrip.mjs
       - run: node scripts/validate-audio.mjs
+      - run: node scripts/production-inventory.mjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: production-inventory
+          path: qa-artifacts/production-inventory.json
       - run: npm run test:game
         if: steps.deps.outcome == 'success'
       - run: npm test

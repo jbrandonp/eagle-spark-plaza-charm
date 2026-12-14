@@ -342,6 +342,13 @@ func refresh_journal()->void:
 	for entry in sim.lore_data:
 		if sim.lore_seen.has(entry["id"]):lines.append(str(entry["title"])+" — "+str(entry["body"]))
 	lines.append("\nExpédition : %d s | morts %d | dégâts reçus %.0f | esquives %d | fioles %d"%[sim.seconds,sim.deaths,sim.run_damage,sim.run_dodges,sim.run_potions])
+	lines.append("\nBESTIAIRE — créatures vaincues")
+	for key in sim.rules["enemies"]:
+		if sim.bestiary.has(key):lines.append("%s : %d"%[sim.rules["enemies"][key]["name"],sim.bestiary[key]])
+	if sim.bestiary.is_empty():lines.append("Aucune créature recensée.")
+	lines.append("\nEXPLOITS")
+	var titles:Dictionary={"first_blood":"Premier sang","hundred":"Cent noms rendus","act1":"Le registre ouvert","act3":"La couronne défaite","tier10":"Dans les profondeurs","tier20":"Maître des vestiges"}
+	for id in titles:lines.append(("[✓] " if sim.achievements.has(id) else "[ ] ")+titles[id])
 	journal_text.text="\n".join(lines)
 
 func refresh_skills()->void:

@@ -1,0 +1,22 @@
+name: Game bug
+description: Reproducible gameplay, performance or save issue
+title: "[Bug]: "
+body:
+  - type: input
+    id: version
+    attributes:
+      label: Build commit or version
+    validations:
+      required: true
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: Reproduction steps
+      description: Include class, seed, floor, challenge tier, settings and expected versus actual behaviour.
+    validations:
+      required: true
+  - type: textarea
+    id: evidence
+    attributes:
+      label: Device and evidence
+      description: GPU, OS, renderer, resolution, logs or screenshots. Remove personal data before attaching.
