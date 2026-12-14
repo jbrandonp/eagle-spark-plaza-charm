@@ -55,6 +55,10 @@ func attempt(selected:String,seed_value:int,vow:bool,extended:bool=false,build_i
 	var last_recorded_tier:int=0
 	var tier_started:float=0.0
 	var tier_deaths:int=0
+	var min_stamina:float=100.0
+	var low_stamina_steps:int=0
+	var tier_min_stamina:float=100.0
+	var tier_low_stamina_steps:int=0
 	var target:Dictionary={}
 	var desired:Array=[]
 	var preferred_bar:Array=[]
@@ -67,11 +71,11 @@ func attempt(selected:String,seed_value:int,vow:bool,extended:bool=false,build_i
 		steps+=1
 		if sim.outcome=="win":
 			if sim.highest_challenge>last_recorded_tier:
-				tier_results.append({"tier":sim.highest_challenge,"seconds":sim.seconds-tier_started,"deaths":sim.deaths-tier_deaths,"level":sim.level,"weapon":sim.weapon_name,"specialization":sim.specialization})
+				tier_results.append({"tier":sim.highest_challenge,"seconds":sim.seconds-tier_started,"deaths":sim.deaths-tier_deaths,"level":sim.level,"weapon":sim.weapon_name,"specialization":sim.specialization,"min_stamina":tier_min_stamina,"low_stamina_seconds":tier_low_stamina_steps*dt})
 				last_recorded_tier=sim.highest_challenge
 			if extended and sim.continue_campaign():previous_floor=0;target={}
 			elif challenge_goal>sim.highest_challenge and sim.start_challenge():
-				previous_floor=0;target={};tier_started=sim.seconds;tier_deaths=sim.deaths
+				previous_floor=0;target={};tier_started=sim.seconds;tier_deaths=sim.deaths;tier_min_stamina=100.0;tier_low_stamina_steps=0
 			else:break
 		if sim.outcome=="dead":
 			if sim.deaths-tier_deaths>=5:break
@@ -119,15 +123,23 @@ func attempt(selected:String,seed_value:int,vow:bool,extended:bool=false,build_i
 		var basic:bool=not target.is_empty() and float(target.get("hp",0))>0 and sim.pos.distance_to(aim)<float(sim.gear["range"])+0.18 and sim.clear_line(sim.pos,aim)
 		var primary:bool=not sim.objective_dead and can_cast(sim,true,aim)
 		var secondary:bool=not sim.objective_dead and can_cast(sim,false,aim)
+		# Reserve an escape when facing heavy physical attacks; no simulated stat is altered.
+		if selected=="nightwire" and sim.challenge_tier>=15:
+			var reserve:float=float(sim.rules["player"]["dodge_cost"])
+			if sim.stamina<float(sim.skill_def(true)["stamina"])+reserve:primary=false
+			if sim.stamina<float(sim.skill_def(false)["stamina"])+reserve:secondary=false
+			if avoid.length()>0.1:primary=false;secondary=false
 		if primary and secondary and sim.skill_def(false)["delivery"]=="self":primary=false
 		else:secondary=secondary and not primary
 		var start:int=Time.get_ticks_usec()
 		sim.tick(dt,avoid,aim,basic and not primary and not secondary,primary,secondary,avoid.length()>0.1 and sim.stamina>=25)
+		min_stamina=minf(min_stamina,sim.stamina);tier_min_stamina=minf(tier_min_stamina,sim.stamina)
+		if sim.stamina<float(sim.rules["player"]["dodge_cost"]):low_stamina_steps+=1;tier_low_stamina_steps+=1
 		if i%10==0:samples.append(float(Time.get_ticks_usec()-start)/1000.0)
 		if avoid.length()>0.1 and not target.is_empty() and float(target.get("hp",0))>0:sim.set_click(target["pos"])
 		if not is_finite(sim.hp) or not sim.valid_position(sim.pos):return {"error":"invalid simulation state","class":selected,"seed":seed_value,"vow":vow}
 	samples.sort()
-	return {"tier_results":tier_results,"challenge_goal":challenge_goal,"highest_challenge":sim.highest_challenge,"class":selected,"build":build_index,"bar":sim.selected_skills.duplicate(),"specialization":sim.specialization,"extended":extended,"seed":seed_value,"vow":vow,"outcome":sim.outcome,"floors_cleared":completed,"level":sim.level,"seconds":snappedf(sim.seconds,0.1),"deaths":sim.deaths,"kills":sim.kills,"potions":sim.run_potions,"dodges":sim.run_dodges,"damage":snappedf(sim.run_damage,0.1),"steps":steps,"last_floor":sim.floor_index,"last_mutator":sim.mutator,"last_hp":sim.hp,"last_mana":sim.mana,"last_stamina":sim.stamina,"last_position":[sim.pos.x,sim.pos.y],"last_target":target.get("kind",""),"last_target_hp":target.get("hp",0),"last_target_position":[target.get("pos",sim.pos).x,target.get("pos",sim.pos).y],"last_weapon":sim.weapon_name,"cpu_seconds":float(Time.get_ticks_usec()-begin)/1000000.0,"p95_tick_ms":samples[floori((samples.size()-1)*0.95)] if not samples.is_empty() else 0.0}
+	return {"min_stamina":min_stamina,"low_stamina_seconds":low_stamina_steps*dt,"tier_results":tier_results,"challenge_goal":challenge_goal,"highest_challenge":sim.highest_challenge,"class":selected,"build":build_index,"bar":sim.selected_skills.duplicate(),"specialization":sim.specialization,"extended":extended,"seed":seed_value,"vow":vow,"outcome":sim.outcome,"floors_cleared":completed,"level":sim.level,"seconds":snappedf(sim.seconds,0.1),"deaths":sim.deaths,"kills":sim.kills,"potions":sim.run_potions,"dodges":sim.run_dodges,"damage":snappedf(sim.run_damage,0.1),"steps":steps,"last_floor":sim.floor_index,"last_mutator":sim.mutator,"last_hp":sim.hp,"last_mana":sim.mana,"last_stamina":sim.stamina,"last_position":[sim.pos.x,sim.pos.y],"last_target":target.get("kind",""),"last_target_hp":target.get("hp",0),"last_target_position":[target.get("pos",sim.pos).x,target.get("pos",sim.pos).y],"last_weapon":sim.weapon_name,"cpu_seconds":float(Time.get_ticks_usec()-begin)/1000000.0,"p95_tick_ms":samples[floori((samples.size()-1)*0.95)] if not samples.is_empty() else 0.0}
 
 func run_matrix()->void:
 	var full:bool=OS.get_cmdline_user_args().has("--full")

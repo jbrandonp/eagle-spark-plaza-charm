@@ -119,7 +119,7 @@ static func enchant(c:Dictionary,rng:RandomNumberGenerator,it:Dictionary,index:i
 		if i!=index:families.append(by_id(c["affixes"],it["affixes"][i]["id"])["family"])
 	var pool:Array=c["affixes"].filter(func(a:Dictionary)->bool:return not families.has(a["family"]))
 	var chosen:Dictionary=pool[rng.randi_range(0,pool.size()-1)]
-	var tier:int=mini(chosen["tiers"].size()-1,(0 if int(it["ilvl"])<6 else 1)+(1 if int(it["rarity"])==3 else 0))
+	var tier:int=mini(chosen["tiers"].size()-1,(0 if int(it["ilvl"])<6 else 1 if int(it["ilvl"])<12 else 2)+(1 if int(it["rarity"])==3 else 0))
 	var bounds:Array=chosen["tiers"][tier]
 	result["affixes"][index]={"id":chosen["id"],"value":rng.randi_range(int(bounds[0]),int(bounds[1]))}
 	return result

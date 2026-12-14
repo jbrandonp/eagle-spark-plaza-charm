@@ -243,6 +243,17 @@ func _initialize() -> void:
 	check(stored.retrieve_item(0) and stored.stash.is_empty() and stored.inventory[0]["baseId"]==item_before["baseId"],"stash retrieval")
 	var saver:=preload("res://scripts/autoload/save_manager.gd").new()
 	check(saver.slot_path(0)!=saver.slot_path(1) and saver.slot_path(2,".backup")=="user://saves/slot2.backup.json","save slots distinct, slot zero compatible")
+	var valid_snapshot:Dictionary=storage.snapshot()
+	check(not saver.decode(saver.encode(valid_snapshot)).is_empty(),"valid save envelope")
+	for malformed in ["null","[]","{}","{\"version\":{}}","{\"version\":1,\"payload\":9}"]:
+		check(saver.decode(malformed).is_empty(),"malformed envelope rejected")
+	var invalid_class:Dictionary=valid_snapshot.duplicate(true);invalid_class["class"]="unknown"
+	check(saver.decode(saver.encode(invalid_class)).is_empty(),"unknown save class rejected")
+	var invalid_seed:Dictionary=valid_snapshot.duplicate(true);invalid_seed["seed"]="invalid"
+	check(saver.decode(saver.encode(invalid_seed)).is_empty(),"invalid seed rejected")
+	var malformed_run:Dictionary=valid_snapshot.duplicate(true);malformed_run["potions"]=[1.5,2]
+	var rejected:=Expedition.new(campaign,balance,design,classes,floors,"ashen",22)
+	check(not rejected.restore(malformed_run),"fractional potions rejected")
 	saver.free()
 	print("Godot foundation checks; failures: ", failures)
 	quit(1 if failures else 0)

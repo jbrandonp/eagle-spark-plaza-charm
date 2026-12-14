@@ -23,11 +23,16 @@ func encode(snapshot:Dictionary)->String:
 
 func decode(raw:String)->Dictionary:
 	var envelope:Variant=JSON.parse_string(raw)
-	if not envelope is Dictionary or int(envelope.get("version",0))!=1:return {}
+	if not envelope is Dictionary:return {}
+	var version:Variant=envelope.get("version")
+	if not (version is int or version is float) or version!=1:return {}
 	var payload:Variant=envelope.get("payload")
-	if not payload is String or payload.sha256_text()!=envelope.get("checksum"):return {}
+	if not payload is String or payload.length()>4*1024*1024 or not envelope.get("checksum") is String or payload.sha256_text()!=envelope.get("checksum"):return {}
 	var result:Variant=JSON.parse_string(payload)
-	return result if result is Dictionary else {}
+	if not result is Dictionary:return {}
+	if not result.get("class") is String or result["class"] not in ["ashen","lector","nightwire"]:return {}
+	if not result.get("seed") is String or not result["seed"].is_valid_int():return {}
+	return result
 
 func read_path(path:String)->Dictionary:
 	if not FileAccess.file_exists(path):return {}
@@ -49,7 +54,8 @@ func write_slot(snapshot:Dictionary)->bool:
 	file.store_string(encode(snapshot))
 	file.flush()
 	file.close()
-	if read_path(temp_path).is_empty():return false
+	if read_path(temp_path).is_empty():
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(temp_path));return false
 	var final_path:String=ProjectSettings.globalize_path(main_path)
 	var backup:String=ProjectSettings.globalize_path(backup_path)
 	var temp:String=ProjectSettings.globalize_path(temp_path)

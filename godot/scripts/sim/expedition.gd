@@ -1148,6 +1148,7 @@ func restore(saved:Dictionary)->bool:
 		for key in ["id","hp","max_hp","damage","cd","recover","path_cd","bleed","bleed_time"]:
 			var n:Variant=e.get(key)
 			if not (n is float or n is int) or not is_finite(float(n)):return false
+		if float(e["id"])!=int(e["id"]) or float(e["damage"])<0 or float(e["damage"])>100000:return false
 		if not e.get("summoned") is bool or int(e["id"])<0 or seen_enemies.has(int(e["id"])) or float(e["max_hp"])<=0 or float(e["hp"])<0 or float(e["hp"])>float(e["max_hp"]):return false
 		seen_enemies[int(e["id"])]=true
 		if e.has("effects"):
@@ -1161,11 +1162,15 @@ func restore(saved:Dictionary)->bool:
 					if not (val is float or val is int) or not is_finite(float(val)) or absf(float(val))>100000:return false
 	for d in saved["drops"]:
 		if not d is Dictionary or not point_valid(d.get("pos")) or not d.has("gold") or not d.has("rarity") or not d.has("name") or not d.has("power"):return false
+		for key in ["gold","rarity","power"]:
+			var value:Variant=d[key]
+			if not (value is int or value is float) or not is_finite(float(value)) or float(value)<0 or float(value)>1000000:return false
+		if float(d["gold"])!=int(d["gold"]) or float(d["rarity"])!=int(d["rarity"]) or int(d["rarity"])>4 or not d["name"] is String:return false
 		if d.has("item") and not Catalog.valid_item(catalog,d["item"]):return false
 	for item in saved["inventory"]:
 		if not item is Dictionary or not item.get("name") is String or not (item.get("power") is float or item.get("power") is int):return false
 	for n in saved["potions"]:
-		if not (n is float or n is int) or int(n)<0 or int(n)>20:return false
+		if not (n is float or n is int) or not is_finite(float(n)) or float(n)!=int(n) or int(n)<0 or int(n)>20:return false
 	if saved.has("equipment"):
 		if not saved["equipment"] is Dictionary or not saved.get("ranks") is Dictionary or not saved.get("selected_skills") is Array or saved["selected_skills"].size()!=2:return false
 		for slot in saved["equipment"]:
@@ -1182,7 +1187,7 @@ func restore(saved:Dictionary)->bool:
 		ranks=saved["ranks"].duplicate()
 		selected_skills=saved["selected_skills"].duplicate()
 		for item in saved["inventory"]:
-			if item.has("baseId") and not Catalog.valid_item(catalog,item):return false
+			if not Catalog.valid_item(catalog,item):return false
 	layout_version=int(saved.get("layout_version",1 if not saved.has("rewarded") else 2))
 	if layout_version not in [1,2]:return false
 	load_floor(index)
