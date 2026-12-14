@@ -39,3 +39,8 @@ export const FLOOR_INTENT = [
   "Utiliser les couloirs, les distances et le contrôle face aux cultistes.",
   "Lire la cloche, les pièges et les invocations. Briser le nom du Sacristain.",
 ]
+
+// Combat timing is independent of visual accessibility settings.
+export const FEEL = {skillBuffer:0.15,dodgeBuffer:0.12,dodgeRecovery:0.48,dodgeDuration:0.32,immunity:0.16,dodgeCost:25}
+export const VOW_RULE = {damage:1.2,gold:1.25,magicFind:25}
+export const UNIQUE_GUIDANCE: Record<ClassId,string> = {ashen:"ashen_bell",lector:"unwritten_page",nightwire:"hem_thread"}

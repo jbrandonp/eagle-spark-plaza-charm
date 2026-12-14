@@ -339,3 +339,11 @@ and covered by a test or a recorded playtest result.
 
 The code is a revised prototype. No claim is made that untested systems,
 human game feel, complete Godot port, final artwork or balance are finished.
+
+## 14. V3.1 refinement — player agency
+
+- Input buffering 150 ms for skills and 120 ms for dodge, 480 ms dodge recovery. Accessibility thickness affects rendering only.
+- Protected gold transfers in town, free early skill respec (level 4 or below), later 30 gold per level. Respec does not reset attributes.
+- Guaranteed boss chest prefers the class's signature unique with 65% probability, otherwise uniform. This yields about 76.7% total signature chance and preserves surprise.
+- Final exit warns about uncollected legendary loot; recovery slot preserves the previous valid browser save.
+- Death recap identifies the final threat, and mobile exposes both skills and both potion slots. No claim of manual input validation yet.

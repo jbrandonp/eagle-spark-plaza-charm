@@ -17,6 +17,7 @@ import {
 import { describeAffix } from "@/game/loot"
 import { CLASS_TRAITS, FLOOR_INTENT, maxSkillRank, skillUnlockLevel } from "@/game/design"
 import { decodeSave, encodeSave } from "@/game/save"
+import { parseSettings, SETTINGS_KEY } from "@/game/settings"
 import { renderWorld } from "@/game/render"
 import {
   abandon,
@@ -24,6 +25,9 @@ import {
   bossAlive,
   buyPotion,
   castSkill,
+  requestSkill,
+  resetSkills,
+  transferGold,
   clickAt,
   createWorld,
   derive,
@@ -63,12 +67,14 @@ declare global {
 }
 
 const SAVE_KEY = "sota-save-v1"
+const BACKUP_KEY = "sota-save-v1-backup"
+function loadSettings(w: World) {try {Object.assign(w,parseSettings(localStorage.getItem(SETTINGS_KEY)))}catch{}}
+function storeSettings(w: World) {try {localStorage.setItem(SETTINGS_KEY,JSON.stringify({thick:w.thick,useHitstop:w.useHitstop,reduceMotion:w.reduceMotion,sfx:w.sfx,music:w.music,volume:w.volume}))}catch{}}
 
 function readSave(): SaveBlob | null {
   try {
     const raw = localStorage.getItem(SAVE_KEY)
-    if (!raw) return null
-    return decodeSave(raw)
+    return (raw ? decodeSave(raw) : null) ?? decodeSave(localStorage.getItem(BACKUP_KEY) ?? "")
   } catch {
     return null
   }
@@ -77,7 +83,10 @@ function readSave(): SaveBlob | null {
 function writeSave(w: World): boolean {
   if (w.mode === "dead") return false
   try {
-    localStorage.setItem(SAVE_KEY, encodeSave(toSave(w)))
+    const encoded=encodeSave(toSave(w))
+    const previous=localStorage.getItem(SAVE_KEY)
+    if(previous && decodeSave(previous)) localStorage.setItem(BACKUP_KEY,previous)
+    localStorage.setItem(SAVE_KEY,encoded)
     return true
   } catch {
     w.log = "Sauvegarde impossible. La partie précédente est conservée."
@@ -169,6 +178,7 @@ export function AbyssGame() {
             const saved = readSave()
             if (saved) {
               Object.assign(world, applySave(saved))
+              loadSettings(world)
               world.log = "Sauvegarde chargée."
             } else world.log = "Sauvegarde illisible ou absente."
           }
@@ -176,6 +186,7 @@ export function AbyssGame() {
           return
         }
         world.keys.add(e.code)
+        if(e.repeat)return
         world.edge.add(e.code)
         if (e.code === "KeyI" || e.code === "Tab") world.overlay = world.overlay === "inv" ? "none" : "inv"
         if (e.code === "KeyC") world.overlay = world.overlay === "char" ? "none" : "char"
@@ -191,7 +202,7 @@ export function AbyssGame() {
     const up = (e: KeyboardEvent) => onKey(e, false)
     window.addEventListener("keydown", down)
     window.addEventListener("keyup", up)
-    const clear = () => world.keys.clear()
+    const clear = () => {world.keys.clear();world.edge.clear();world.click=null;world.skillBuffer=null;world.dodgeBuffer=0;joy.current={x:0,y:0,id:-1}; if(world.mode==="play"&&world.overlay==="none")world.overlay="pause"}
     window.addEventListener("blur", clear)
 
     window.__controlsTest = {
@@ -215,6 +226,7 @@ export function AbyssGame() {
     unlockAudio()
     blip(180, 0.12, 0.05, "triangle")
     const world = saved ? applySave(saved) : createWorld(classId, seed)
+    loadSettings(world)
     worldRef.current = world
     setScreen("play")
   }
@@ -367,9 +379,11 @@ export function AbyssGame() {
 
           <div className="absolute right-3 bottom-16 flex flex-col gap-2 md:hidden">
             <Touch on={() => act(world, () => castSkill(world, "basic"))}>Frappe</Touch>
-            <Touch on={() => act(world, () => castSkill(world, "primary"))}>Sort</Touch>
+            <Touch on={() => act(world, () => requestSkill(world, "primary"))}>Sort</Touch>
+            <Touch on={() => act(world, () => requestSkill(world, "secondary"))}>Geste</Touch>
             <Touch on={() => act(world, () => world.edge.add("Space"))}>Esquive</Touch>
-            <Touch on={() => act(world, () => usePotion(world, 0))}>Fiole</Touch>
+            <Touch on={() => act(world, () => usePotion(world, 0))}>Fiole 1</Touch>
+            <Touch on={() => act(world, () => usePotion(world, 1))}>Fiole 2</Touch>
             <Touch on={() => act(world, () => interact(world))}>Main</Touch>
           </div>
 
@@ -473,6 +487,7 @@ export function AbyssGame() {
               <div className="panel max-w-md p-6">
                 <h2 className="font-display text-5xl">Tu es resté</h2>
                 <p className="mt-2 text-muted">L’étage recommence sur la même graine. Dix pour cent de l’or porté manque.</p>
+                <p className="mt-2 text-gold">Dernière menace : {world.deathCause || "inconnue"}</p>
                 <RunSummary world={world} />
                 <button className="btn btn-blood mt-4" onClick={() => { restartFloor(world); bump((n) => n + 1) }}>
                   Reprendre l’étage
@@ -603,13 +618,14 @@ function Pause({
       </div>
       <RunSummary world={world} />
       <label className="mt-4 flex items-center gap-2">
-        <input type="checkbox" checked={world.thick} onChange={(e) => { world.thick = e.target.checked }} />
+        <input type="checkbox" checked={world.thick} onChange={(e) => { world.thick = e.target.checked;storeSettings(world) }} />
         Télégraphes épais
       </label>
       <label className="mt-2 flex items-center gap-2">
-        <input type="checkbox" checked={world.useHitstop} onChange={(e) => { world.useHitstop = e.target.checked }} />
+        <input type="checkbox" checked={world.useHitstop} onChange={(e) => { world.useHitstop = e.target.checked;storeSettings(world) }} />
         Coup qui arrête le temps
       </label>
+      <label className="mt-2 flex items-center gap-2"><input type="checkbox" checked={world.reduceMotion} onChange={e=>{world.reduceMotion=e.target.checked;storeSettings(world)}}/> Réduire les secousses</label>
     </div>
   )
 }
@@ -677,6 +693,7 @@ function Stash({ world, onChange, onClose }: { world: World; onChange: () => voi
         <button className="btn" onClick={onClose}>Fermer</button>
       </div>
       <p className="text-sm text-muted">Un clic envoie l’objet de l’autre côté.</p>
+      <p className="mt-2 text-gold">Or protégé : {world.stashGold} · porté : {world.gold}</p><div className="flex flex-wrap gap-2"><button className="btn" disabled={!world.gold} onClick={()=>{transferGold(world,world.gold,true);onChange()}}>Déposer tout</button><button className="btn" disabled={!world.stashGold} onClick={()=>{transferGold(world,world.stashGold,false);onChange()}}>Retirer tout</button></div>
       <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-4">
         {world.player.inv.map((item, i) => (
           <ItemButton key={`i${i}`} it={item} on={() => { stashMove(world, "inv", i); onChange() }} />
@@ -705,6 +722,7 @@ function Character({ world, onChange, onClose }: { world: World; onChange: () =>
       <p className="text-muted">
         Niveau {world.player.level} · {world.player.xp}/{xpToNext(world.player.level)} · {world.player.unspent} points · {world.player.skillPoints} gestes
       </p>
+      {world.town && <button className="btn mt-2" onClick={()=>{if(!resetSkills(world))world.log="Or insuffisant pour oublier.";onChange()}}>Réinitialiser les gestes ({world.player.level<=4?"gratuit":30*world.player.level+" or"})</button>}
       <p className="mt-2 text-gold">{CLASS_TRAITS[world.classId].name} — {CLASS_TRAITS[world.classId].description}</p>
       <div className="mt-3 flex flex-wrap gap-2">
         {(["str", "dex", "int", "vit", "nrg"] as const).map((k) => (

@@ -19,7 +19,7 @@ import { astar, center, lineOfSight, tileAt } from "./path"
 import { fnv1a32, makeRng, type Rng } from "./rng"
 import type { ClassId, DamageType, Item, Rarity, SkillDef, StatusInst } from "./types"
 import { derive, type Derived } from "./stats"
-import { basicReward, floorMutator, maxSkillRank, skillUnlockLevel } from "./design"
+import { basicReward, floorMutator, maxSkillRank, skillUnlockLevel, FEEL, VOW_RULE, UNIQUE_GUIDANCE } from "./design"
 import { freshMetrics, type RunMetrics } from "./metrics"
 export { derive } from "./stats"
 export type { Derived } from "./stats"
@@ -241,6 +241,13 @@ export type World = {
   thick: boolean
   useHitstop: boolean
   sfx: boolean
+  music: boolean
+  volume: number
+  reduceMotion: boolean
+  dodgeRecovery: number
+  dodgeBuffer: number
+  skillBuffer: {slot: "primary" | "secondary"; left: number} | null
+  deathCause: string
   levelPulse: number
   town: boolean
 }
@@ -444,6 +451,13 @@ export function createWorld(classId: ClassId, seed: number): World {
     thick: false,
     useHitstop: true,
     sfx: true,
+    music: false,
+    volume: 0.6,
+    reduceMotion: false,
+    dodgeRecovery: 0,
+    dodgeBuffer: 0,
+    skillBuffer: null,
+    deathCause: "",
     levelPulse: 0,
     town: true,
   }
@@ -458,7 +472,22 @@ function fillRect(tiles: Uint8Array, mw: number, x: number, z: number, w: number
   for (let zz = z; zz < z + h; zz++) for (let xx = x; xx < x + w; xx++) tiles[zz * mw + xx] = v
 }
 
+function resetTransient(w: World) {
+  w.player.swing = null
+  w.player.dodgeT = 0
+  w.player.iframes = 0
+  w.player.speed = 0
+  w.dodgeRecovery = 0
+  w.dodgeBuffer = 0
+  w.skillBuffer = null
+  w.edge.clear()
+  w.click = null
+  w.hitstop = 0
+}
+
 export function enterTown(w: World) {
+  resetTransient(w)
+  w.overlay = "none"
   w.town = true
   w.floorIndex = 0
   w.floorName = "Cimetière de Veyre"
@@ -603,6 +632,8 @@ function spawnActor(w: World, plan: FloorPlan, s: FloorPlan["spawns"][number], f
 }
 
 export function enterFloor(w: World, index: number, savedMutator?: string | null, vow = false) {
+  resetTransient(w)
+  w.overlay = "none"
   w.vow = vow
   const mut = savedMutator === undefined ? rollMutator(w, index) : savedMutator
   w.mutatorPrev = mut
@@ -801,10 +832,10 @@ function killActor(w: World, a: Actor) {
   }
   const dropIndex = w.dropN++
   const lootRng = makeRng(fnv1a32(`${w.seed}:${w.floorIndex}:${dropIndex}:${a.id}`))
-  const gold = Math.round(a.mlvl * lootRng.int(2, 5) * (w.mutator === "tithe" ? 1.4 : 1) * (w.vow ? 1.25 : 1))
+  const gold = Math.round(a.mlvl * lootRng.int(2, 5) * (w.mutator === "tithe" ? 1.4 : 1) * (w.vow ? VOW_RULE.gold : 1))
   w.drops.push({ id: `g${dropIndex}`, x: a.x, z: a.z, item: null, gold })
   const rolls = a.rank === "boss" ? 5 : a.rank === "guardian" ? 3 : a.rank === "elite" ? 2 : 1
-  const mf = clamp(d.mf + (w.mutator === "blood_moon" ? 20 : 0) + (w.vow ? 25 : 0), 0, 150)
+  const mf = clamp(d.mf + (w.mutator === "blood_moon" ? 20 : 0) + (w.vow ? VOW_RULE.magicFind : 0), 0, 150)
   for (let i = 0; i < rolls; i++) {
     const pItem = clamp((a.rank === "normal" ? 0.08 : a.rank === "elite" ? 0.45 : a.rank === "guardian" ? 0.8 : 1) * (1 + mf / 100), 0, 0.85)
     const milestone = a.rank === "guardian" && i === 0
@@ -905,7 +936,7 @@ function applyDamage(
   if (opts.toPlayer) {
     if (w.mode !== "play" || w.player.iframes > 0) return false
     const b = buffMod(w.player.statuses)
-    let raw = opts.amount * (w.vow && !w.town ? 1.2 : 1)
+    let raw = opts.amount * (w.vow && !w.town ? VOW_RULE.damage : 1)
     if (opts.canMiss) {
       const ar = 20 + w.floorIndex * 6
       if (w.rng.next() > hitChance(ar, d.defense)) {
@@ -932,6 +963,7 @@ function applyDamage(
     if (w.player.hp <= 0) {
       w.player.hp = 0
       w.metrics.deaths++
+      w.deathCause = opts.actor?.name ?? (opts.dot ? "Blessure persistante" : "Piège ou zone dangereuse")
       w.mode = "dead"
       w.overlay = "none"
       say(w, "Le caveau te reprend. L’étage, pas ton sac.")
@@ -974,7 +1006,7 @@ function applyDamage(
   floatText(w, a.x, a.z, `${Math.round(taken + extra)}`, crit ? "#ff7a18" : opts.type === "fire" ? "#e07a3d" : "#efe6d6")
   mote(w, a.x, a.z, crit ? "#ff7a18" : "#efe6d6", crit ? 8 : 4)
   if ((crit || a.rank !== "normal") && w.useHitstop) w.hitstop = Math.max(w.hitstop, 0.04)
-  if (crit || a.rank !== "normal") w.shake = Math.max(w.shake, 0.08)
+  if (!w.reduceMotion && (crit || a.rank !== "normal")) w.shake = Math.max(w.shake, 0.08)
   if (d.uniques.includes("ashen_bell") && !opts.skillId) {
     w.player.bell++
     if (w.player.bell % 4 === 0) {
@@ -1052,12 +1084,17 @@ function weaponOk(skill: SkillDef, d: Derived) {
   return skill.tags.some((t) => d.tags.includes(t))
 }
 
+export function requestSkill(w: World, slot: "primary" | "secondary") {
+  if (w.mode !== "play" || w.overlay !== "none" || w.town) return
+  w.skillBuffer = {slot,left:FEEL.skillBuffer}
+}
+
 export function castSkill(w: World, slot: "primary" | "secondary" | "basic") {
   if (w.mode !== "play" || w.overlay !== "none") return
   if (w.town) return
   const d = derive(w)
   const p = w.player
-  if (p.dodgeT > 0) return
+  if (w.dodgeRecovery > 0 || p.dodgeT > 0) return
   if (slot === "basic") {
     if (p.swing) return
     const aps = clamp(d.aps * (1 + buffMod(p.statuses).as), 0.4, 3)
@@ -1177,7 +1214,7 @@ export function castSkill(w: World, slot: "primary" | "secondary" | "basic") {
     w.zones.push({
       x: p.x + (dx / mag) * dist,
       z: p.z + (dz / mag) * dist,
-      r: skill.radius * (w.thick ? 1.15 : 1),
+      r: skill.radius,
       life: skill.lifetime + skill.delay,
       age: 0,
       tick: skill.tick,
@@ -1281,7 +1318,7 @@ function basicHit(w: World) {
 
 function dodge(w: World) {
   const p = w.player
-  if (p.dodgeT > 0 || p.stamina < 25 || w.overlay !== "none") return
+  if (w.dodgeRecovery > 0 || p.dodgeT > 0 || p.stamina < FEEL.dodgeCost || w.overlay !== "none") return
   const keys = held(w)
   let wish = wishFrom(keys, w.joyX, w.joyY)
   if (wish.mag < 0.1) {
@@ -1290,17 +1327,18 @@ function dodge(w: World) {
   const m = Math.hypot(wish.x, wish.z) || 1
   p.dodgeX = wish.x / m
   p.dodgeZ = wish.z / m
-  p.dodgeT = 0.32
+  p.dodgeT = FEEL.dodgeDuration
+  w.dodgeRecovery = FEEL.dodgeRecovery
   if (!w.town) w.metrics.dodges++
-  p.iframes = 0.16
-  p.stamina -= 25
+  p.iframes = FEEL.immunity
+  p.stamina -= FEEL.dodgeCost
   p.stamPause = 0.35
   p.swing = null
 }
 
 export function usePotion(w: World, index: 0 | 1) {
   const p = w.player
-  if (p.potionCd > 0) return
+  if (w.mode !== "play" || w.overlay !== "none" || p.potionCd > 0) return
   const kind = p.potions[index]
   if (!kind) return
   const d = derive(w)
@@ -1384,6 +1422,7 @@ export function interact(w: World) {
   }
   if (w.objectiveDead && near(w.stairs.x, w.stairs.z, 1.6)) {
     if (w.floorIndex >= 4) {
+      if(w.chests.some(c=>c.kind==="boss"&&!c.opened) || w.drops.some(d=>d.item?.rarity==="legendary")) {say(w,"Le legs du Sacristain attend. Ramasse-le avant de remonter.");return}
       w.cleared[4] = true
       w.mode = "win"
       say(w, "Veyre a encore un ciel. Pour l’instant.")
@@ -1434,10 +1473,10 @@ function takeDrop(w: World, drop: Drop) {
 
 function openChest(w: World, chest: { opened: boolean; kind: "treasure" | "boss"; x: number; z: number }) {
   chest.opened = true
-  const mf = derive(w).mf
+  const mf = Math.min(150,derive(w).mf+(w.vow?VOW_RULE.magicFind:0))
   const ilvl = w.floorIndex + 2
   if (chest.kind === "boss") {
-    const u = w.rng.pick(["ashen_bell", "unwritten_page", "hem_thread"] as const)
+    const u = w.rng.chance(0.65) ? UNIQUE_GUIDANCE[w.classId] : w.rng.pick(["ashen_bell", "unwritten_page", "hem_thread"] as const)
     const item = rollItem(w.rng, ilvl, "legendary", u)
     w.drops.push({ id: item.iid, x: chest.x, z: chest.z, item, gold: 40 })
     say(w, "Le coffre a un nom propre.")
@@ -1597,7 +1636,29 @@ export function sellItem(w: World, index: number) {
   w.player.inv[index] = null
 }
 
+export function transferGold(w: World, amount: number, deposit: boolean) {
+  if(!w.town || !Number.isSafeInteger(amount) || amount<=0)return false
+  const available=deposit?w.gold:w.stashGold
+  if(amount>available)return false
+  w.gold+=deposit?-amount:amount
+  w.stashGold+=deposit?amount:-amount
+  return true
+}
+export function resetSkills(w: World) {
+  if(!w.town)return false
+  const cost=w.player.level<=4?0:30*w.player.level
+  if(w.gold<cost)return false
+  const c=CLASSES[w.classId]
+  w.gold-=cost
+  w.player.ranks={[c.primary]:1,[c.secondary]:1}
+  w.player.bar={primary:c.primary,secondary:c.secondary}
+  w.player.skillPoints=Math.max(0,w.player.level-1)
+  w.player.cds={}
+  w.player.statuses=[]
+  return true
+}
 export function stashMove(w: World, from: "inv" | "stash", index: number) {
+  if(!w.town)return
   const src = from === "inv" ? w.player.inv : w.player.stash
   const dst = from === "inv" ? w.player.stash : w.player.inv
   const it = src[index]
@@ -1753,7 +1814,7 @@ function enemyStep(w: World, a: Actor, dt: number) {
         shape: "line",
         radius: 0,
         length: 4,
-        width: w.thick ? 1.6 : 1.2,
+        width: 1.2,
         dmg: a.dmg[0] + w.rng.next() * (a.dmg[1] - a.dmg[0]),
         type: a.dmgType,
         from: a.id,
@@ -1768,7 +1829,7 @@ function enemyStep(w: World, a: Actor, dt: number) {
         dirx: 0,
         dirz: 0,
         shape: "circle",
-        radius: (a.enemyId === "crypt_bat" ? 1.15 : 1.35) * (w.thick ? 1.2 : 1),
+        radius: a.enemyId === "crypt_bat" ? 1.15 : 1.35,
         length: 0,
         width: 0,
         dmg: a.dmg[0] + w.rng.next() * (a.dmg[1] - a.dmg[0]),
@@ -1821,7 +1882,7 @@ function bossStep(w: World, a: Actor, dt: number, dist: number) {
       dirx: 0,
       dirz: 0,
       shape: "circle",
-      radius: w.thick ? 2 : 1.6,
+      radius: 1.6,
       length: 0,
       width: 0,
       dmg: 12,
@@ -1943,6 +2004,8 @@ export function step(w: World, dt: number) {
     w.player.speed = 0
     w.edge.clear()
     w.click = null
+    w.skillBuffer = null
+    w.dodgeBuffer = 0
     return
   }
   if (!w.town) w.metrics.activeSeconds += dt
@@ -1977,13 +2040,18 @@ export function step(w: World, dt: number) {
 
   const keys = held(w)
   const edge = w.edge
-  if (edge.has("Space")) dodge(w)
+  w.dodgeRecovery = Math.max(0,w.dodgeRecovery-dt)
+  if (edge.has("Space")) w.dodgeBuffer=FEEL.dodgeBuffer
+  if (w.dodgeBuffer > 0) {
+    if(w.dodgeRecovery<=0 && p.stamina>=FEEL.dodgeCost) {dodge(w);w.dodgeBuffer=0}
+    else w.dodgeBuffer=Math.max(0,w.dodgeBuffer-dt)
+  }
   if (edge.has("Digit1")) usePotion(w, 0)
   if (edge.has("Digit2")) usePotion(w, 1)
   const click = w.click
   w.click = null
   if (click) {
-    if (click.button === 2) castSkill(w, "primary")
+    if (click.button === 2) requestSkill(w, "primary")
     else {
       const foe = nearestEnemy(w, w.aimX, w.aimZ)
       const drop = w.drops.find((dr) => Math.hypot(dr.x - w.aimX, dr.z - w.aimZ) < 0.8)
@@ -2002,7 +2070,13 @@ export function step(w: World, dt: number) {
       }
     }
   }
-  if (edge.has("KeyE")) castSkill(w, "secondary")
+  if (edge.has("KeyE")) requestSkill(w, "secondary")
+  if (w.skillBuffer) {
+    const queued=w.skillBuffer
+    const id=p.bar[queued.slot]
+    if (!p.swing && w.dodgeRecovery<=0 && (p.cds[id]??0)<=0) {w.skillBuffer=null;castSkill(w,queued.slot)}
+    else {queued.left-=dt;if(queued.left<=0)w.skillBuffer=null}
+  }
   if (edge.has("KeyF")) interact(w)
   edge.clear()
 
@@ -2330,6 +2404,7 @@ export type SaveBlob = {
   mutatorPrev: string | null
   vow?: boolean
   metrics?: RunMetrics
+  loreSeen?: string[]
   rngState?: number
   dropN?: number
   stashGold?: number
@@ -2356,6 +2431,7 @@ export function toSave(w: World): SaveBlob {
     mutatorPrev: w.mutatorPrev,
     vow: w.vow,
     metrics: {...w.metrics},
+    loreSeen: [...w.loreSeen],
     rngState: w.rng.state(),
     dropN: w.dropN,
     stashGold: w.stashGold,
@@ -2400,6 +2476,7 @@ export function applySave(data: SaveBlob): World {
   w.dropN = data.dropN ?? 0
   w.stashGold = data.stashGold ?? 0
   w.metrics = data.metrics ? {...data.metrics} : freshMetrics()
+  w.loreSeen = data.loreSeen ? [...data.loreSeen] : []
   reserveItemIds([...w.player.inv, ...w.player.stash, ...Object.values(w.player.equip), ...w.drops.map(d => d.item)])
   return w
 }

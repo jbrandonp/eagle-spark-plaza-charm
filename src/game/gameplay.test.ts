@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import test from "node:test"
-import { createWorld, enterFloor, restartFloor, toSave, applySave, step, interact } from "./world"
+import { createWorld, enterFloor, restartFloor, toSave, applySave, step, interact, transferGold, resetSkills, requestSkill } from "./world"
 import { makeStarter } from "./loot"
 import { generateValidated, buildFallback } from "./dungeon"
 import { astar } from "./path"
@@ -63,4 +63,36 @@ test("run counters are local and survive a save",()=>{
   assert.equal(w.metrics.goldCollected,10)
   const restored=applySave(JSON.parse(JSON.stringify(toSave(w))))
   assert.deepEqual(restored.metrics,w.metrics)
+})
+
+test("protected gold survives death and rejects invalid transfers",()=>{
+ const w=createWorld("ashen",7);w.gold=100
+ assert.ok(transferGold(w,60,true));assert.equal(w.stashGold,60)
+ assert.equal(transferGold(w,100,true),false)
+ enterFloor(w,1);restartFloor(w)
+ assert.equal(w.stashGold,60);assert.equal(w.gold,36)
+})
+test("early respec restores spent skill points without duplication",()=>{
+ const w=createWorld("lector",7);w.player.level=4;w.player.skillPoints=0
+ w.player.ranks.lector_frost=3
+ assert.ok(resetSkills(w));assert.equal(w.player.skillPoints,3)
+ assert.equal(w.player.ranks.lector_frost,undefined)
+ assert.ok(resetSkills(w));assert.equal(w.player.skillPoints,3)
+})
+test("accessibility thickness does not change ability radius",()=>{
+ const a=createWorld("lector",7),b=createWorld("lector",7)
+ for(const w of [a,b]){enterFloor(w,1);w.actors=[];w.aimX=w.player.x;w.aimZ=w.player.z}
+ b.thick=true
+ requestSkill(a,"primary");requestSkill(b,"primary");step(a,1/60);step(b,1/60)
+ assert.ok(a.zones.length);assert.equal(a.zones[0]?.r,b.zones[0]?.r)
+})
+test("dodge recovery blocks immediate repeat and buffer expires",()=>{
+ const w=createWorld("ashen",7);enterFloor(w,1);w.actors=[]
+ w.edge.add("Space");step(w,1/60)
+ assert.equal(w.metrics.dodges,1)
+ for(let i=0;i<20;i++)step(w,1/60)
+ w.edge.add("Space");step(w,1/60)
+ assert.equal(w.metrics.dodges,1)
+ for(let i=0;i<12;i++)step(w,1/60)
+ assert.equal(w.metrics.dodges,1)
 })
