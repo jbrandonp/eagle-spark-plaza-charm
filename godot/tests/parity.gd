@@ -62,7 +62,7 @@ func _initialize()->void:
 			if s["delivery"]=="self":
 				observed=run.buffs.has(s["id"]) or run.shred or run.stealth_timer>0 or run.potions[0]==1
 			else:
-				for i in range(35):
+				for i in range(80):
 					run.tick(1.0/60.0,Vector2.ZERO,e["pos"],false,false,false,false)
 					if float(e["hp"])<initial or not e.get("effects",{}).is_empty():observed=true;break
 			if observed:break

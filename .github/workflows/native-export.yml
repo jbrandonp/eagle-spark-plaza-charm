@@ -38,9 +38,10 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p dist-native
-          godot --headless --path godot --editor --import --quit
-          godot --headless --path godot --script res://tests/run.gd
-          godot --headless --path godot --script res://tests/parity.gd
+          timeout 180s godot --headless --path godot --editor --import --quit 2>&1 | tee "$RUNNER_TEMP/native-import.log"
+          if grep -F "SCRIPT ERROR" "$RUNNER_TEMP/native-import.log"; then exit 1; fi
+          timeout 180s godot --headless --path godot --script res://tests/run.gd
+          timeout 180s godot --headless --path godot --script res://tests/parity.gd
           godot --headless --path godot --export-release "Linux" ../dist-native/shadows-of-the-abyss.x86_64
           godot --headless --path godot --export-release "Windows Desktop" ../dist-native/shadows-of-the-abyss.exe
           test -s dist-native/shadows-of-the-abyss.x86_64

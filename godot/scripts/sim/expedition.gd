@@ -459,7 +459,7 @@ func skill_hit(e:Dictionary,s:Dictionary,raw:float,kind:String)->bool:
 			if float(effect.get("fear",0))>0:duration=float(effect["fear"])
 		apply_effect(e,effect,duration)
 		if rear and s["id"]=="night_cut" and gear.get("uniques",[]).has("hem_thread"):apply_effect(e,{"id":"bleed","dps":4})
-		return success
+	return success
 
 func cast(primary:bool,aim:Vector2)->void:
 	if outcome!="play" or dodge_timer>0 or windup>0:return
