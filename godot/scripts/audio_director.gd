@@ -29,6 +29,7 @@ func ensure_bus(name:String,volume:float)->void:
 		AudioServer.set_bus_name(idx,name)
 		AudioServer.set_bus_send(idx,"Master")
 	AudioServer.set_bus_volume_db(idx,linear_to_db(maxf(0.001,volume)))
+	AudioServer.set_bus_mute(idx,volume<=0.0)
 
 func _ready()->void:
 	var cfg:=ConfigFile.new()
@@ -38,7 +39,7 @@ func _ready()->void:
 		music_volume=clampf(float(cfg.get_value("audio","music_volume",0.65)),0,1)
 		sfx_volume=clampf(float(cfg.get_value("audio","sfx_volume",0.85)),0,1)
 	ensure_bus("Music",music_volume)
-	ensure_bus("SFX",sfx_volume if sfx_enabled else 0.001)
+	ensure_bus("SFX",sfx_volume if sfx_enabled else 0.0)
 	install_dynamics()
 	for name in ["warning","hit","hurt","loot","dodge","death","descent","boss","step","cast","guard"]:
 		clips[name]=load("res://audio/"+name+".wav")
@@ -87,12 +88,12 @@ func toggle_music()->void:
 
 func toggle_sfx()->void:
 	sfx_enabled=not sfx_enabled
-	ensure_bus("SFX",sfx_volume if sfx_enabled else 0.001)
+	ensure_bus("SFX",sfx_volume if sfx_enabled else 0.0)
 	save_settings()
 
 func set_mix(music_value:float,sfx_value:float)->void:
 	music_volume=clampf(music_value,0,1);sfx_volume=clampf(sfx_value,0,1)
-	ensure_bus("Music",music_volume);ensure_bus("SFX",sfx_volume if sfx_enabled else 0.001)
+	ensure_bus("Music",music_volume);ensure_bus("SFX",sfx_volume if sfx_enabled else 0.0)
 	save_settings()
 
 func change_track(name:String)->void:

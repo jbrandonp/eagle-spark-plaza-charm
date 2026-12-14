@@ -20,6 +20,18 @@ func isolated_enemy(run:RefCounted,offset:Vector2=Vector2(1,0))->Dictionary:
 	return e
 
 func _initialize()->void:
+	var rules:Dictionary=data("balance")
+	var contract:Array=data("combat_contract")
+	check(contract.size()>=18,"shared combat fixture count")
+	var combat=preload("res://scripts/sim/combat.gd")
+	for row in contract:
+		var a:Array=row["args"]
+		var actual:float=NAN
+		match row["kind"]:
+			"hit":actual=combat.hit_chance(a[0],a[1],rules)
+			"crit":actual=combat.crit_chance(a[0],a[1],rules)
+			"mitigate":actual=combat.mitigate(a[0],a[1],a[2],a[3],rules)
+		check(absf(actual-float(row["expected"]))<0.00001,"shared combat "+str(row))
 	var catalog:=Catalog.read_catalog()
 	for a in catalog["affixes"]:
 		var cls:Dictionary=data("classes")["ashen"]

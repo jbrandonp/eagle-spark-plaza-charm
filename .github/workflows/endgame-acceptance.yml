@@ -1,0 +1,50 @@
+name: Endgame acceptance
+on:
+  workflow_dispatch:
+  push:
+    branches: [engineering/stabilization]
+    paths:
+      - 'godot/scripts/sim/**'
+      - 'godot/data/**'
+      - 'godot/tests/playthrough.gd'
+      - '.github/workflows/endgame-acceptance.yml'
+permissions:
+  contents: read
+jobs:
+  endgame:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      max-parallel: 6
+      matrix:
+        class: [ashen, lector, nightwire]
+        build: [0, 1, 2]
+        seed: [12, 99]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install verified Godot 4.4.1
+        run: |
+          cd "$RUNNER_TEMP"
+          base=https://github.com/godotengine/godot/releases/download/4.4.1-stable
+          archive=Godot_v4.4.1-stable_linux.x86_64.zip
+          curl -fsSL --retry 3 "$base/$archive" -o "$archive"
+          curl -fsSL --retry 3 "$base/SHA512-SUMS.txt" -o SHA512-SUMS.txt
+          grep -F "$archive" SHA512-SUMS.txt | sha512sum -c -
+          unzip -q "$archive"
+          chmod +x Godot_v4.4.1-stable_linux.x86_64
+          mv Godot_v4.4.1-stable_linux.x86_64 godot
+          echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
+      - run: godot --headless --path godot --editor --import --quit
+      - name: Complete campaign and all twenty tiers without injected gear
+        shell: bash
+        run: |
+          set -o pipefail
+          mkdir -p qa-artifacts
+          timeout 1500s godot --headless --path godot --script res://tests/playthrough.gd -- --tier=20 --class=${{ matrix.class }} --build=${{ matrix.build }} --seed=${{ matrix.seed }} --strict 2>&1 | tee qa-artifacts/endgame.log
+          if grep -F "SCRIPT ERROR" qa-artifacts/endgame.log; then exit 1; fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: endgame-${{ matrix.class }}-${{ matrix.build }}-${{ matrix.seed }}
+          path: qa-artifacts/

@@ -51,6 +51,10 @@ func attempt(selected:String,seed_value:int,vow:bool,extended:bool=false,build_i
 	var steps:int=0
 	var begin:int=Time.get_ticks_usec()
 	var completed:int=0
+	var tier_results:Array=[]
+	var last_recorded_tier:int=0
+	var tier_started:float=0.0
+	var tier_deaths:int=0
 	var target:Dictionary={}
 	var desired:Array=[]
 	var preferred_bar:Array=[]
@@ -59,14 +63,18 @@ func attempt(selected:String,seed_value:int,vow:bool,extended:bool=false,build_i
 		preferred_bar={"ashen":[["ashen_cleave","ashen_execute"],["ashen_cleave","ashen_posture"],["ashen_shatter","ashen_hunt"]],"lector":[["lector_bolt","lector_name"],["lector_ember","lector_frost"],["lector_mark","lector_erase"]],"nightwire":[["night_cut","night_backstab"],["night_knife","night_fan"],["night_vial","night_oil"]]}[selected][build_index]
 		for skill in sim.catalog["skills"]:
 			if skill["classId"]==selected and skill["tree"]==trees[build_index]:desired.append(skill["id"])
-	for i in range(90000 if challenge_goal>0 else 60000 if extended else 27000):
+	for i in range(90000+challenge_goal*45000 if challenge_goal>0 else 60000 if extended else 27000):
 		steps+=1
 		if sim.outcome=="win":
+			if sim.highest_challenge>last_recorded_tier:
+				tier_results.append({"tier":sim.highest_challenge,"seconds":sim.seconds-tier_started,"deaths":sim.deaths-tier_deaths,"level":sim.level,"weapon":sim.weapon_name,"specialization":sim.specialization})
+				last_recorded_tier=sim.highest_challenge
 			if extended and sim.continue_campaign():previous_floor=0;target={}
-			elif challenge_goal>sim.highest_challenge and sim.start_challenge():previous_floor=0;target={}
+			elif challenge_goal>sim.highest_challenge and sim.start_challenge():
+				previous_floor=0;target={};tier_started=sim.seconds;tier_deaths=sim.deaths
 			else:break
 		if sim.outcome=="dead":
-			if sim.deaths>=5:break
+			if sim.deaths-tier_deaths>=5:break
 			sim.interact();previous_floor=0;target={}
 		if previous_floor!=sim.floor_index:
 			previous_floor=sim.floor_index;sim.vow=vow
@@ -119,28 +127,40 @@ func attempt(selected:String,seed_value:int,vow:bool,extended:bool=false,build_i
 		if avoid.length()>0.1 and not target.is_empty() and float(target.get("hp",0))>0:sim.set_click(target["pos"])
 		if not is_finite(sim.hp) or not sim.valid_position(sim.pos):return {"error":"invalid simulation state","class":selected,"seed":seed_value,"vow":vow}
 	samples.sort()
-	return {"challenge_goal":challenge_goal,"highest_challenge":sim.highest_challenge,"class":selected,"build":build_index,"bar":sim.selected_skills.duplicate(),"specialization":sim.specialization,"extended":extended,"seed":seed_value,"vow":vow,"outcome":sim.outcome,"floors_cleared":completed,"level":sim.level,"seconds":snappedf(sim.seconds,0.1),"deaths":sim.deaths,"kills":sim.kills,"potions":sim.run_potions,"dodges":sim.run_dodges,"damage":snappedf(sim.run_damage,0.1),"steps":steps,"last_floor":sim.floor_index,"last_mutator":sim.mutator,"last_hp":sim.hp,"last_mana":sim.mana,"last_stamina":sim.stamina,"last_position":[sim.pos.x,sim.pos.y],"last_target":target.get("kind",""),"last_target_hp":target.get("hp",0),"last_target_position":[target.get("pos",sim.pos).x,target.get("pos",sim.pos).y],"last_weapon":sim.weapon_name,"cpu_seconds":float(Time.get_ticks_usec()-begin)/1000000.0,"p95_tick_ms":samples[floori((samples.size()-1)*0.95)] if not samples.is_empty() else 0.0}
+	return {"tier_results":tier_results,"challenge_goal":challenge_goal,"highest_challenge":sim.highest_challenge,"class":selected,"build":build_index,"bar":sim.selected_skills.duplicate(),"specialization":sim.specialization,"extended":extended,"seed":seed_value,"vow":vow,"outcome":sim.outcome,"floors_cleared":completed,"level":sim.level,"seconds":snappedf(sim.seconds,0.1),"deaths":sim.deaths,"kills":sim.kills,"potions":sim.run_potions,"dodges":sim.run_dodges,"damage":snappedf(sim.run_damage,0.1),"steps":steps,"last_floor":sim.floor_index,"last_mutator":sim.mutator,"last_hp":sim.hp,"last_mana":sim.mana,"last_stamina":sim.stamina,"last_position":[sim.pos.x,sim.pos.y],"last_target":target.get("kind",""),"last_target_hp":target.get("hp",0),"last_target_position":[target.get("pos",sim.pos).x,target.get("pos",sim.pos).y],"last_weapon":sim.weapon_name,"cpu_seconds":float(Time.get_ticks_usec()-begin)/1000000.0,"p95_tick_ms":samples[floori((samples.size()-1)*0.95)] if not samples.is_empty() else 0.0}
 
 func run_matrix()->void:
 	var full:bool=OS.get_cmdline_user_args().has("--full")
-	var challenge:bool=OS.get_cmdline_user_args().has("--challenge")
+	var args:=OS.get_cmdline_user_args()
+	var challenge:bool=args.has("--challenge")
+	var goal:int=1 if challenge else 0
+	var only_class:String=""
+	var only_build:int=-1
+	var only_seed:int=-1
+	var strict:bool=args.has("--strict")
+	for arg in args:
+		if arg.begins_with("--tier="):goal=clampi(int(arg.trim_prefix("--tier=")),1,20);challenge=true
+		if arg.begins_with("--class="):only_class=arg.trim_prefix("--class=")
+		if arg.begins_with("--build="):only_build=int(arg.trim_prefix("--build="))
+		if arg.begins_with("--seed="):only_seed=int(arg.trim_prefix("--seed="))
 	var extended:bool=OS.get_cmdline_user_args().has("--expansion") or challenge
 	var builds:bool=OS.get_cmdline_user_args().has("--builds")
-	var seeds:Array=[7,12,22,42,99] if full else [12]
+	var seeds:Array=[only_seed] if only_seed>=0 else [7,12,22,42,99] if full else [12]
 	var rows:Array=[]
 	var failed:bool=false
 	for selected in ["ashen","lector","nightwire"]:
+		if only_class!="" and selected!=only_class:continue
 		for seed_value in seeds:
 			for vow in ([false] if builds or challenge else [false,true]):
-				for build in ([0,1,2] if builds else [-1]):
-					var row:=attempt(selected,seed_value,vow,extended,build,1 if challenge else 0)
+				for build in ([only_build] if only_build>=0 else [0,1,2] if builds else [-1]):
+					var row:=attempt(selected,seed_value,vow,extended,build,goal)
 					rows.append(row)
 					failed=failed or row.has("error")
 					print("PLAYTEST ",JSON.stringify(row))
-	var summary:Dictionary={"attempts":rows.size(),"wins":rows.filter(func(row:Dictionary)->bool:return row.get("outcome")=="win").size(),"rows":rows,"note":"Bot actions only; CPU tick duration excludes rendering. Losses are reported, not disguised as wins."}
+	var summary:Dictionary={"goal":goal,"attempts":rows.size(),"wins":rows.filter(func(row:Dictionary)->bool:return row.get("outcome")=="win" and int(row.get("highest_challenge",-1))>=goal).size(),"rows":rows,"note":"Bot actions only; CPU tick duration excludes rendering. Losses are reported, not disguised as wins."}
 	var dir:String=ProjectSettings.globalize_path("res://../qa-artifacts")
 	DirAccess.make_dir_recursive_absolute(dir)
 	var file:=FileAccess.open(dir+("/godot-challenge.json" if challenge else "/godot-expansion.json" if extended else "/godot-builds.json" if builds else "/godot-playtests.json"),FileAccess.WRITE)
 	if file!=null:file.store_string(JSON.stringify(summary,"  "))
 	print("MATRIX ",JSON.stringify({"attempts":summary["attempts"],"wins":summary["wins"]}))
-	quit(1 if failed else 0)
+	quit(1 if failed or rows.is_empty() or (strict and summary["wins"]!=rows.size()) else 0)
