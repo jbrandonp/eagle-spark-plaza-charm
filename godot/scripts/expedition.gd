@@ -25,6 +25,7 @@ var zone_pool:Array[MeshInstance3D]=[]
 var enemy_labels:Array[Label3D]=[]
 var lore_pool:Array[MeshInstance3D]=[]
 var audio:Node
+var vfx:Node3D
 var skills_panel:PanelContainer
 var skill_list:VBoxContainer
 var shrine_view:MeshInstance3D
@@ -64,6 +65,7 @@ func _ready()->void:
 	sim.place_lore()
 	audio=AudioDirector.new()
 	add_child(audio)
+	vfx=preload("res://scripts/impact_vfx.gd").new();add_child(vfx)
 	var env:=WorldEnvironment.new()
 	var setting:=Environment.new()
 	setting.background_mode=Environment.BG_COLOR
@@ -320,6 +322,7 @@ func p3(at:Vector2,y:float=0)->Vector3:
 	return Vector3(at.x,y,at.y)
 
 func rebuild_floor()->void:
+	vfx.reset()
 	visual_floor=sim.floor_index
 	if is_instance_valid(world_root):
 		remove_child(world_root)
@@ -496,6 +499,7 @@ func _physics_process(delta:float)->void:
 	autosave_timer+=delta
 	if autosave_timer>=20 and sim.outcome=="play":save_run(false);autosave_timer=0
 	audio.observe(sim)
+	vfx.observe(sim,delta)
 	if Input.is_action_just_pressed("pause"):
 		if sim.outcome!="dead":save_run(false)
 		get_tree().change_scene_to_file("res://scenes/town.tscn")

@@ -1,6 +1,10 @@
 extends Node3D
-## Original procedural low-poly actor kit. Rigid-part animation, not skeletal skinning.
+## Original skinned modular character kit. Hard armor weights and blended shoulder/hip transitions.
 static var materials:Dictionary={}
+static var baked_meshes:Dictionary={}
+var rig:Skeleton3D
+var skinned:MeshInstance3D
+var driven:Array[Node3D]=[]
 var role:String=""
 var body:Node3D
 var right_arm:Node3D
@@ -16,6 +20,9 @@ static func material(color:Color,metal:float=0.0)->StandardMaterial3D:
 	if materials.has(key):return materials[key]
 	var m:=StandardMaterial3D.new()
 	m.albedo_color=color;m.metallic=metal;m.roughness=0.64 if metal>0 else 0.9
+	var noise:=FastNoiseLite.new();noise.seed=601;noise.frequency=0.16 if metal>0 else 0.28
+	var normal:=NoiseTexture2D.new();normal.width=64;normal.height=64;normal.seamless=true;normal.noise=noise;normal.as_normal_map=true;normal.bump_strength=0.8 if metal>0 else 0.35
+	m.normal_enabled=true;m.normal_texture=normal;m.normal_scale=0.35
 	materials[key]=m
 	return m
 
@@ -47,6 +54,7 @@ func orb(parent:Node3D,at:Vector3,radius:float,color:Color)->MeshInstance3D:
 func configure(kind:String)->void:
 	if role==kind:return
 	role=kind
+	driven.clear();rig=null;skinned=null
 	for child in get_children():
 		remove_child(child);child.queue_free()
 	body=pivot(self,Vector3.ZERO)
@@ -63,6 +71,11 @@ func configure(kind:String)->void:
 		"ash_cultist":cloth=Color("#6b3f36")
 		"grave_brute":cloth=Color("#504b45");iron=Color("#4f5056")
 		"mournful_sacristan":cloth=Color("#292635")
+		"drowned":cloth=Color("#375b59");skin=Color("#718a88");iron=Color("#7a877d")
+		"brine_oracle":cloth=Color("#27515b");skin=Color("#9baaa0")
+		"tide_warden":cloth=Color("#22464c");iron=Color("#648a8a");bronze=Color("#8d9560")
+		"name_eater":cloth=Color("#45304b");skin=Color("#867695")
+		"hollow_regent":cloth=Color("#4c2b43");bronze=Color("#c8a05b");skin=Color("#8c788e")
 	if role=="crypt_bat":
 		body.position.y=0.8
 		orb(body,Vector3.ZERO,0.25,Color("#4b3b56"))
@@ -73,9 +86,10 @@ func configure(kind:String)->void:
 			var part:=mesh(pair[0],wing,Vector3(float(pair[1])*0.35,0,0),Color("#6e546d"))
 			part.rotation.z=float(pair[1])*0.2
 		orb(body,Vector3(0,0,-0.23),0.14,Color("#9a685f"))
+		bake_rig()
 		return
-	var robed:bool=role in ["lector","ash_cultist","mournful_sacristan"]
-	var skeletal:bool=role=="bone_thrall"
+	var robed:bool=role in ["lector","ash_cultist","mournful_sacristan","brine_oracle","hollow_regent"]
+	var skeletal:bool=role in ["bone_thrall","drowned","name_eater"]
 	tapered(body,Vector3(0,0.8,0),0.28 if robed else 0.35,0.41 if robed else 0.23,0.66,cloth)
 	if skeletal:
 		for i in range(3):block(body,Vector3(0,0.7+i*0.13,-0.24),Vector3(0.4,0.065,0.08),bone)
@@ -98,14 +112,14 @@ func configure(kind:String)->void:
 	for leg in [left_leg,right_leg]:
 		block(leg,Vector3(0,-0.20,0),Vector3(0.15,0.38,0.16),bone if skeletal else cloth)
 		block(leg,Vector3(0,-0.43,-0.07),Vector3(0.20,0.15,0.3),iron)
-	if role in ["lector","ash_cultist"]:
+	if role in ["lector","ash_cultist","brine_oracle"]:
 		tapered(right_arm,Vector3(0,-0.27,-0.22),0.035,0.035,1.25,bronze,0.3)
 		orb(right_arm,Vector3(0,0.35,-0.22),0.12,Color("#78a4ad"))
-	elif role=="ashen" or role=="grave_brute":
+	elif role in ["ashen","grave_brute","tide_warden"]:
 		block(right_arm,Vector3(0,-0.52,-0.18),Vector3(0.08,0.77,0.08),Color("#544031"))
 		block(right_arm,Vector3(0,-0.85,-0.18),Vector3(0.36,0.22,0.16),iron,0.8)
 		block(left_arm,Vector3(0,-0.24,-0.15),Vector3(0.28,0.32,0.08),bronze,0.65)
-	elif role=="mournful_sacristan":
+	elif role in ["mournful_sacristan","hollow_regent"]:
 		tapered(right_arm,Vector3(0,-0.55,-0.15),0.11,0.26,0.4,bronze,0.8)
 		for j in range(5):
 			var angle:float=j*TAU/5.0
@@ -113,6 +127,12 @@ func configure(kind:String)->void:
 	else:
 		block(right_arm,Vector3(0,-0.55,-0.15),Vector3(0.065,0.53,0.11),iron,0.8)
 		block(left_arm,Vector3(0,-0.46,-0.1),Vector3(0.09,0.18,0.1),bronze,0.5)
+	for sign_value in [-1,1]:
+		block(body,Vector3(sign_value*0.17,0.97,-0.29),Vector3(0.035,0.34,0.035),bronze,0.6)
+		for j in range(3):orb(body,Vector3(sign_value*0.21,0.72+j*0.12,-0.29),0.025,bronze)
+		if robed:
+			block(body,Vector3(sign_value*0.15,0.35,-0.37),Vector3(0.06,0.5,0.035),bronze,0.2)
+	bake_rig()
 
 func animate(dt:float,moving:bool,attack:float,dodging:bool=false)->void:
 	if body==null:return
@@ -121,10 +141,81 @@ func animate(dt:float,moving:bool,attack:float,dodging:bool=false)->void:
 		body.position.y=0.8+sin(phase)*0.06
 		left_arm.rotation.z=sin(phase*1.6)*0.7
 		right_arm.rotation.z=-sin(phase*1.6)*0.7
+		sync_pose()
 		return
 	var stride:float=sin(phase)*(0.55 if moving else 0.035)
-	left_leg.rotation.x=stride;right_leg.rotation.x=-stride
-	left_arm.rotation.x=-stride*0.6
-	right_arm.rotation.x=stride*0.6-attack*1.8
+	var blend:float=1.0-exp(-dt*18.0)
+	left_leg.rotation.x=lerpf(left_leg.rotation.x,stride,blend);right_leg.rotation.x=lerpf(right_leg.rotation.x,-stride,blend)
+	left_arm.rotation.x=lerpf(left_arm.rotation.x,-stride*0.6,blend)
+	right_arm.rotation.x=lerpf(right_arm.rotation.x,stride*0.6-attack*1.8,blend)
 	body.position.y=absf(sin(phase))*0.045 if moving else sin(phase)*0.014
 	body.rotation.x=-0.26 if dodging else -0.07 if moving else 0.0
+
+	sync_pose()
+
+func gather_meshes(parent:Node3D,relative:Transform3D,bone:int,groups:Dictionary)->void:
+	for child in parent.get_children():
+		if child is MeshInstance3D:
+			var material_key:String=str(child.material_override.get_instance_id())
+			if not groups.has(material_key):
+				var surface:=SurfaceTool.new()
+				surface.begin(Mesh.PRIMITIVE_TRIANGLES)
+				surface.set_material(child.material_override)
+				groups[material_key]=surface
+			var tool:SurfaceTool=groups[material_key]
+			var transform:Transform3D=relative*child.transform
+			var arrays:Array=child.mesh.surface_get_arrays(0)
+			var vertices:PackedVector3Array=arrays[Mesh.ARRAY_VERTEX]
+			var normals:PackedVector3Array=arrays[Mesh.ARRAY_NORMAL]
+			var uvs:PackedVector2Array=arrays[Mesh.ARRAY_TEX_UV]
+			var indices:PackedInt32Array=arrays[Mesh.ARRAY_INDEX]
+			var count:int=indices.size() if not indices.is_empty() else vertices.size()
+			for i in range(count):
+				var idx:int=indices[i] if not indices.is_empty() else i
+				var vertex:Vector3=transform*vertices[idx]
+				tool.set_normal((transform.basis*normals[idx]).normalized())
+				tool.set_uv(uvs[idx] if idx<uvs.size() else Vector2.ZERO)
+				var blend:float=0
+				if bone>0 and child.material_override.metallic<0.2 and role!="crypt_bat":
+					var distance:float=vertex.distance_to(rig.get_bone_global_rest(bone).origin)
+					blend=clampf(1.0-distance/0.18,0,1)*0.35
+				tool.set_bones(PackedInt32Array([bone,0,0,0]))
+				tool.set_weights(PackedFloat32Array([1.0-blend,blend,0,0]))
+				tool.add_vertex(vertex)
+
+func bake_rig()->void:
+	rig=Skeleton3D.new();rig.name="Rig";add_child(rig)
+	driven.append(body)
+	driven.append(left_arm);driven.append(right_arm)
+	if role!="crypt_bat":driven.append(left_leg);driven.append(right_leg)
+	var names:Array=["body","left_arm","right_arm","left_leg","right_leg"]
+	for i in range(driven.size()):
+		rig.add_bone(names[i])
+		if i>0:rig.set_bone_parent(i,0)
+		rig.set_bone_rest(i,driven[i].transform)
+	rig.reset_bone_poses()
+	var combined:ArrayMesh
+	if baked_meshes.has(role):combined=baked_meshes[role]
+	else:
+		var groups:Dictionary={}
+		for i in range(driven.size()):
+			var transform:Transform3D=body.transform if i==0 else body.transform*driven[i].transform
+			gather_meshes(driven[i],transform,i,groups)
+		combined=ArrayMesh.new()
+		for surface in groups.values():
+			surface.generate_tangents()
+			surface.index()
+			surface.commit(combined)
+		baked_meshes[role]=combined
+	skinned=MeshInstance3D.new();skinned.name="Skin"
+	skinned.mesh=combined;skinned.skin=rig.create_skin_from_rest_transforms()
+	add_child(skinned);skinned.skeleton=NodePath("../Rig")
+	skinned.custom_aabb=AABB(Vector3(-2,-0.5,-2),Vector3(4,3.8,4))
+	body.hide()
+	sync_pose()
+
+func sync_pose()->void:
+	if rig==null:return
+	for i in range(driven.size()):
+		rig.set_bone_pose_position(i,driven[i].position)
+		rig.set_bone_pose_rotation(i,driven[i].quaternion)

@@ -8,13 +8,18 @@ static func stone(color:Color)->StandardMaterial3D:
 	var noise:=FastNoiseLite.new()
 	noise.seed=813;noise.frequency=0.075
 	var texture:=NoiseTexture2D.new()
-	texture.width=128;texture.height=128;texture.seamless=true
+	texture.width=256;texture.height=256;texture.seamless=true
 	texture.noise=noise
 	var ramp:=Gradient.new()
 	ramp.set_color(0,color.darkened(0.24));ramp.set_color(1,color.lightened(0.13))
 	texture.color_ramp=ramp
 	var mat:=StandardMaterial3D.new()
-	mat.albedo_texture=texture;mat.roughness=0.95
+	mat.albedo_texture=texture;mat.roughness=0.87
+	var normal:=NoiseTexture2D.new();normal.width=256;normal.height=256;normal.seamless=true;normal.noise=noise;normal.as_normal_map=true;normal.bump_strength=1.8
+	mat.normal_enabled=true;mat.normal_texture=normal;mat.normal_scale=0.55
+	var rough:=NoiseTexture2D.new();rough.width=128;rough.height=128;rough.seamless=true;rough.noise=noise
+	var rough_ramp:=Gradient.new();rough_ramp.set_color(0,Color(0.65,0.65,0.65));rough_ramp.set_color(1,Color(0.95,0.95,0.95));rough.color_ramp=rough_ramp
+	mat.roughness_texture=rough
 	mat.texture_filter=BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	cache[key]=mat
 	return mat
@@ -34,6 +39,8 @@ static func room_detail(parent:Node3D,center:Vector3,radius:int,kind:String,colo
 			var at:=center+Vector3(sign_value*float(radius)*1.5,0,0)
 			block(parent,at+Vector3(0,0.6,0),Vector3(0.72,1.2,0.72),mat)
 			block(parent,at+Vector3(0,1.24,0),Vector3(0.90,0.18,0.9),trim)
+			for y in [0.2,0.5,0.8,1.1]:block(parent,at+Vector3(0,y,-0.37),Vector3(0.74,0.035,0.055),trim)
+			block(parent,at+Vector3(0,1.40,0),Vector3(0.22,0.16,0.22),trim)
 			var light:=OmniLight3D.new()
 			light.light_color=Color("#ffc47e");light.light_energy=0.65;light.omni_range=6
 			parent.add_child(light);light.position=at+Vector3(0,1.5,0)
