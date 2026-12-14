@@ -1,0 +1,56 @@
+{
+  "ashen": {
+    "base_hp": 70,
+    "hp_per_vit": 4,
+    "base_mana": 24,
+    "mana_per_nrg": 1.5,
+    "base_ar": 40,
+    "move": 4.4,
+    "attrs": {
+      "str": 14,
+      "dex": 10,
+      "int": 8,
+      "vit": 14,
+      "nrg": 8
+    },
+    "weapon": "axe_crude",
+    "primary": "ashen_cleave",
+    "secondary": "ashen_shout"
+  },
+  "lector": {
+    "base_hp": 46,
+    "hp_per_vit": 2.5,
+    "base_mana": 55,
+    "mana_per_nrg": 3.5,
+    "base_ar": 25,
+    "move": 4.6,
+    "attrs": {
+      "str": 8,
+      "dex": 10,
+      "int": 16,
+      "vit": 9,
+      "nrg": 14
+    },
+    "weapon": "staff_ash",
+    "primary": "lector_ember",
+    "secondary": "lector_bolt"
+  },
+  "nightwire": {
+    "base_hp": 56,
+    "hp_per_vit": 3,
+    "base_mana": 36,
+    "mana_per_nrg": 2.2,
+    "base_ar": 35,
+    "move": 5.1,
+    "attrs": {
+      "str": 10,
+      "dex": 16,
+      "int": 10,
+      "vit": 11,
+      "nrg": 10
+    },
+    "weapon": "dagger_wire",
+    "primary": "night_knife",
+    "secondary": "night_cut"
+  }
+}

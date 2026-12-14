@@ -1,4 +1,4 @@
-import { behindTarget, critChance, hitChance, inArc, inCircle, inLine, mitigate } from "./combat"
+import { behindTarget, hitChance, inArc, inCircle, inLine, mitigate } from "./combat"
 import {
   AFFIX_MAP,
   BASE_MAP,
@@ -18,6 +18,9 @@ import { makeStarter, reserveItemIds, rollItem, rollRarity, sellValue } from "./
 import { astar, center, lineOfSight, tileAt } from "./path"
 import { fnv1a32, makeRng, type Rng } from "./rng"
 import type { ClassId, DamageType, Item, Rarity, SkillDef, StatusInst } from "./types"
+import { derive, type Derived } from "./stats"
+export { derive } from "./stats"
+export type { Derived } from "./stats"
 
 const INV_SQRT = Math.SQRT1_2
 const UP = { x: -INV_SQRT, z: -INV_SQRT }
@@ -246,120 +249,6 @@ const emptyEquip = (): Equip => ({
   ring: null,
   ring2: null,
 })
-
-export type Derived = {
-  maxHp: number
-  maxMana: number
-  armor: number
-  defense: number
-  ar: number
-  move: number
-  crit: number
-  ias: number
-  mf: number
-  thorns: number
-  firePct: number
-  res: Record<DamageType, number>
-  flat: Record<DamageType, number>
-  tags: string[]
-  range: number
-  aps: number
-  dmin: number
-  dmax: number
-  uniques: string[]
-  str: number
-  dex: number
-  int: number
-  vit: number
-  nrg: number
-}
-
-function blankFlat(): Record<DamageType, number> {
-  return { physical: 0, fire: 0, cold: 0, lightning: 0, poison: 0, shadow: 0 }
-}
-
-export function derive(w: World): Derived {
-  const c = CLASSES[w.classId]
-  const p = w.player
-  const attr = { ...p.attrs }
-  const flat = blankFlat()
-  const res = blankFlat()
-  let armor = 0
-  let hp = 0
-  let mana = 0
-  let ias = 0
-  let move = 0
-  let crit = 0
-  let mf = 0
-  let thorns = 0
-  let firePct = 0
-  const uniques: string[] = []
-  let weapon: Item | null = null
-  const pieces: { it: Item; slot: string }[] = []
-  for (const slot of Object.keys(p.equip) as (keyof Equip)[]) {
-    const it = p.equip[slot]
-    if (!it) continue
-    pieces.push({ it, slot })
-    if (it.uniqueId) uniques.push(it.uniqueId)
-    for (const a of it.affixes) {
-      const def = AFFIX_MAP[a.id]
-      if (!def) continue
-      if (def.stat === "attr" && def.attr) attr[def.attr] += a.value
-    }
-  }
-  for (const { it, slot } of pieces) {
-    const base = BASE_MAP[it.baseId]
-    if (!base) continue
-    const ok =
-      (base.req.str ?? 0) <= attr.str &&
-      (base.req.dex ?? 0) <= attr.dex &&
-      (base.req.int ?? 0) <= attr.int
-    if (!ok) continue
-    armor += base.armor
-    mana += base.mana
-    firePct += base.firePct
-    move += base.move
-    if (slot === "weapon") weapon = it
-    for (const a of it.affixes) {
-      const def = AFFIX_MAP[a.id]
-      if (!def) continue
-      if (def.stat === "flat" && def.damage) flat[def.damage] += a.value
-      else if (def.stat === "armor") armor += a.value
-      else if (def.stat === "hp") hp += a.value
-      else if (def.stat === "mana") mana += a.value
-      else if (def.stat === "resist" && def.damage) res[def.damage] += a.value / 100
-      else if (def.stat === "ias") ias += a.value / 100
-      else if (def.stat === "move") move += a.value / 100
-      else if (def.stat === "crit") crit += a.value / 100
-      else if (def.stat === "mf") mf += a.value
-      else if (def.stat === "thorns") thorns += a.value
-    }
-  }
-  const tags = weapon ? BASE_MAP[weapon.baseId]!.tags : ["unarmed"]
-  const wb = weapon ? BASE_MAP[weapon.baseId]! : null
-  return {
-    maxHp: Math.round(c.baseHp + attr.vit * c.hpPerVit + hp),
-    maxMana: Math.round(c.baseMana + attr.nrg * c.manaPerNrg + mana),
-    armor,
-    defense: armor * 0.35,
-    ar: c.baseAr + attr.dex * 2,
-    move: clamp(c.move * (1 + move), 2, 7.5),
-    crit: critChance(attr.dex, crit),
-    ias,
-    mf,
-    thorns,
-    firePct,
-    res,
-    flat,
-    tags,
-    range: wb?.range ?? 1.4,
-    aps: (wb?.aps ?? 1.3) * (1 + ias),
-    dmin: wb?.dmg?.[0] ?? 2,
-    dmax: wb?.dmg?.[1] ?? 4,
-    uniques,
-    ...attr,
-  }
-}
 
 function say(w: World, text: string) {
   w.log = text
@@ -847,20 +736,22 @@ function killActor(w: World, a: Actor) {
     w.player.hp = Math.min(d.maxHp, w.player.hp + heal)
     floatText(w, w.player.x, w.player.z, `+${Math.round(heal)}`, "#8f2d2d")
   }
-  const gold = Math.round(a.mlvl * w.rng.int(2, 5) * (w.mutator === "tithe" ? 1.4 : 1))
-  w.drops.push({ id: `g${w.dropN++}`, x: a.x, z: a.z, item: null, gold })
+  const dropIndex = w.dropN++
+  const lootRng = makeRng(fnv1a32(`${w.seed}:${w.floorIndex}:${dropIndex}:${a.id}`))
+  const gold = Math.round(a.mlvl * lootRng.int(2, 5) * (w.mutator === "tithe" ? 1.4 : 1))
+  w.drops.push({ id: `g${dropIndex}`, x: a.x, z: a.z, item: null, gold })
   const rolls = a.rank === "boss" ? 5 : a.rank === "guardian" ? 3 : a.rank === "elite" ? 2 : 1
-  const mf = d.mf + (w.mutator === "blood_moon" ? 20 : 0)
+  const mf = clamp(d.mf + (w.mutator === "blood_moon" ? 20 : 0), 0, 150)
   for (let i = 0; i < rolls; i++) {
     const pItem = clamp((a.rank === "normal" ? 0.08 : a.rank === "elite" ? 0.45 : a.rank === "guardian" ? 0.8 : 1) * (1 + mf / 100), 0, 0.85)
-    if (!w.rng.chance(pItem) && a.rank !== "boss") continue
-    const rarity = rollRarity(w.rng, a.rank === "normal" ? "normal" : a.rank, mf)
-    const item = rollItem(w.rng, a.mlvl, rarity)
+    if (!lootRng.chance(pItem)) continue
+    const rarity = rollRarity(lootRng, a.rank === "normal" ? "normal" : a.rank, mf)
+    const item = rollItem(lootRng, a.mlvl, rarity)
     w.drops.push({ id: item.iid, x: a.x + (i - 1) * 0.3, z: a.z + 0.2, item, gold: 0 })
   }
-  if (w.rng.chance(a.rank === "elite" || a.rank === "guardian" ? 0.35 : 0.12)) {
-    const pot = rollItem(w.rng, 1, "normal")
-    pot.baseId = w.rng.chance(0.5) ? "potion_hp" : "potion_mana"
+  if (lootRng.chance(a.rank === "elite" || a.rank === "guardian" ? 0.35 : 0.12)) {
+    const pot = rollItem(lootRng, 1, "normal")
+    pot.baseId = lootRng.chance(0.5) ? "potion_hp" : "potion_mana"
     pot.rarity = "normal"
     pot.affixes = []
     w.drops.push({ id: pot.iid, x: a.x, z: a.z + 0.4, item: pot, gold: 0 })

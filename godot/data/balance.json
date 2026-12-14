@@ -1,0 +1,38 @@
+{
+  "hit": {
+    "base": 0.5,
+    "denominator": 100,
+    "min": 0.05,
+    "max": 0.95
+  },
+  "mitigation": {
+    "armor_scale": 100,
+    "resist_min": -0.3,
+    "resist_cap": 0.75,
+    "minimum": 1
+  },
+  "crit": {
+    "base": 0.02,
+    "dex_scale": 0.002,
+    "cap": 0.5,
+    "multiplier": 1.5
+  },
+  "xp": {
+    "base": 40,
+    "exponent": 1.7,
+    "level_cap": 30
+  },
+  "movement": {
+    "min": 2,
+    "max": 7.5
+  },
+  "camera": {
+    "pitch": -52,
+    "yaw": 45,
+    "size": 16,
+    "distance": 14,
+    "follow_seconds": 0.12,
+    "zoom_min": 12,
+    "zoom_max": 22
+  }
+}

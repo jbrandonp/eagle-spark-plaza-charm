@@ -1,0 +1,18 @@
+# Shadows of the Abyss — Godot production track
+
+Independent Godot 4.4+ project implementing the beginning of sessions 0 and 1
+from ../SOTA_SPEC_v2.md. The existing browser prototype remains supported.
+
+Open this directory in Godot and run the main scene (F5). The town is a primitive
+movement/camera test, not a finished level. Combat formulas and XP have headless
+tests, but there is no enemy combat scene yet.
+
+```sh
+godot --headless --path godot --script res://tests/run.gd
+```
+
+Status: source authored, Godot execution not verified in the editing environment.
+Forward Plus is required by the production spec. The autoloads are scaffolds.
+No generated meshes, plugins or external assets are required. Next gate: verify
+the actual editor import and headless tests, then add a single enemy with a
+telegraph and damage through the pure resolver.
