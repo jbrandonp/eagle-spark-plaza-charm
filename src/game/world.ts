@@ -569,11 +569,14 @@ export function descend(w: World, vow = false) {
   w.overlay = "none"
   enterFloor(w, next.index, next.mutator, vow)
 }
+export function canStartTownChallenge(w:World):boolean {
+  return w.town&&w.mode==='play'&&w.campaignLength===10&&w.challengeTier<NATIVE_ENDGAME.maximumTier&&(w.challengeTier===0?w.cleared[10]===true:w.highestChallenge===w.challengeTier)
+}
 export function startChallenge(w:World):boolean {
   if(w.campaignLength!==10||w.challengeTier>=NATIVE_ENDGAME.maximumTier)return false
   const early=w.challengeTier===0&&w.floorIndex===8&&w.objectiveDead&&w.mode==="play"&&w.overlay==="descent"
   const won=w.mode==="win"&&w.highestChallenge===w.challengeTier&&(w.floorIndex===10||w.floorIndex===8)
-  if(!early&&!won)return false
+  if(!early&&!won&&!canStartTownChallenge(w))return false
   if(early){claimContract(w);w.cleared[8]=true}
   w.challengeTier++;w.cleared[7]=false;w.cleared[8]=false;w.mode="play";enterFloor(w,7);return true
 }

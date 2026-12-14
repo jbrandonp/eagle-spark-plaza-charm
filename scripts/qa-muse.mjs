@@ -39,7 +39,9 @@ try{
   await context.route("**/*",route=>{const u=route.request().url();if(!u.startsWith(url)&&!u.startsWith("data:")&&!u.startsWith("blob:")){network.push(u);return route.abort()}return route.continue()})
   await open(page)
   await page.screenshot({path:out+"/"+name+"-title.png"})
-  await tap(page,page.getByRole("button",{name:/^Liseuse/}),mobile)
+  for(const name3 of ["Cendrier","Liseuse","Fil-de-nuit","Vigile"])await page.getByRole("button",{name:new RegExp("^"+name3)}).waitFor()
+  const selected=name==="portrait"?"vigile":"lector"
+  await tap(page,page.getByRole("button",{name:selected==="vigile"?/^Vigile/:/^Liseuse/}),mobile)
   await tap(page,page.getByRole("button",{name:"Descendre",exact:true}),mobile)
   await page.waitForFunction(()=>!!window.__controlsTest)
   const before=await inspect(page)
@@ -57,7 +59,8 @@ try{
   await page.getByText("Exporter la sauvegarde (PC / mobile)",{exact:true}).click()
   await page.getByRole("button",{name:"Générer le code"}).click()
   const code=await page.getByLabel("Sauvegarde exportée").inputValue()
-  assert.equal(JSON.parse(code).run.classId,"lector")
+  assert.equal(JSON.parse(code).run.classId,selected)
+  assert.equal(JSON.parse(code).run.campaignLength,10)
   await page.screenshot({path:out+"/"+name+"-pause.png"})
   await tap(page,page.getByRole("button",{name:"Titre",exact:true}),mobile)
   await page.getByText("Importer une sauvegarde",{exact:true}).click()
@@ -93,6 +96,7 @@ try{
   else await page.locator("canvas").click({button:"right",position:{x:viewport.width*.5,y:viewport.height*.5}})
   await page.waitForFunction(()=>window.__controlsTest.inspect().primaryCooldown>0,undefined,{timeout:5000})
   await page.screenshot({path:out+"/"+name+"-play.png"})
+  if(mobile){await page.setViewportSize({width:viewport.height,height:viewport.width});await page.waitForFunction(()=>{const c=document.querySelector("canvas");const v=window.__controlsTest.inspect().view;return Math.abs(v[0]-c.clientWidth)<1&&Math.abs(v[1]-c.clientHeight)<1});assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1),false);await page.screenshot({path:out+"/"+name+"-rotated.png"})}
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1),false)
   assert.deepEqual(network,[],name+" external requests");assert.deepEqual(errors,[],name+" runtime errors")
   report.push({name,engine,movement:true,saveTransfer:true,inventoryMapCharacter:true,dungeon:true,skill:true,dodge:true,touch:mobile,externalRequests:network.length})

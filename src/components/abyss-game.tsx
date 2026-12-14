@@ -36,6 +36,7 @@ import {
   clickAt,
   createWorld,
   startChallenge,
+  canStartTownChallenge,
   derive,
   descend,
   nextDescent,
@@ -394,6 +395,7 @@ export function AbyssGame() {
             <HudButton label="Sac" onClick={() => setOverlay(world, "inv", bump)} />
             <HudButton label="Âme" onClick={() => setOverlay(world, "char", bump)} />
             <HudButton label="Carte" onClick={() => setOverlay(world,"map",bump)} />
+            {canStartTownChallenge(world)&&<HudButton label="Épreuve" onClick={()=>{if(startChallenge(world)){writeSave(world);bump(n=>n+1)}}}/>}
             {world.town&&<HudButton label="Trappe" onClick={()=>act(world,()=>{world.aimX=world.townGate.x;world.aimZ=world.townGate.z;clickAt(world,0)})}/> }
             <HudButton label="Pause" onClick={() => setOverlay(world, "pause", bump)} />
           </div>

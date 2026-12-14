@@ -19,7 +19,13 @@ jobs:
         with:
           node-version: '24'
           cache: npm
-      - run: npm ci
+      - name: Install only locked Muse dependencies
+        run: |
+          node scripts/prepare-muse-deps.mjs
+          npm ci --prefix .muse-build-deps --ignore-scripts
+          ln -s .muse-build-deps/node_modules node_modules
+      - name: Reject high or critical vulnerabilities in Muse dependencies
+        run: npm audit --prefix .muse-build-deps --package-lock-only --audit-level=high
       - run: node scripts/audit-muse.mjs source
       - run: node scripts/sync-muse-content.mjs
       - run: npm run test:game
@@ -48,7 +54,11 @@ jobs:
         with:
           node-version: '24'
           cache: npm
-      - run: npm ci
+      - name: Install only locked Muse dependencies
+        run: |
+          node scripts/prepare-muse-deps.mjs
+          npm ci --prefix .muse-build-deps --ignore-scripts
+          ln -s .muse-build-deps/node_modules node_modules
       - uses: actions/download-artifact@v4
         with:
           name: muse-canvas-single-file
@@ -78,7 +88,11 @@ jobs:
         with:
           node-version: '24'
           cache: npm
-      - run: npm ci
+      - name: Install only locked Muse dependencies
+        run: |
+          node scripts/prepare-muse-deps.mjs
+          npm ci --prefix .muse-build-deps --ignore-scripts
+          ln -s .muse-build-deps/node_modules node_modules
       - name: Install pinned Godot and templates
         run: |
           set -euo pipefail
@@ -141,7 +155,11 @@ jobs:
         with:
           node-version: '24'
           cache: npm
-      - run: npm ci
+      - name: Install only locked Muse dependencies
+        run: |
+          node scripts/prepare-muse-deps.mjs
+          npm ci --prefix .muse-build-deps --ignore-scripts
+          ln -s .muse-build-deps/node_modules node_modules
       - uses: actions/download-artifact@v4
         with:
           name: muse-canvas-single-file
