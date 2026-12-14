@@ -1,7 +1,7 @@
 import { critChance } from "./combat"
 import { AFFIX_MAP, BASE_MAP, CLASSES, clamp } from "./data"
 import type { DamageType, Item } from "./types"
-import type { World } from "./world"
+import type { Equip, World } from "./world"
 
 export type Derived = {
   maxHp: number
@@ -52,25 +52,30 @@ export function derive(w: World): Derived {
   const uniques: string[] = []
   let weapon: Item | null = null
   const pieces: { it: Item; slot: string }[] = []
-  for (const slot of Object.keys(p.equip) as (keyof Equip)[]) {
+  const remaining = (Object.keys(p.equip) as (keyof Equip)[]).flatMap(slot => {
     const it = p.equip[slot]
-    if (!it) continue
-    pieces.push({ it, slot })
-    if (it.uniqueId) uniques.push(it.uniqueId)
-    for (const a of it.affixes) {
-      const def = AFFIX_MAP[a.id]
-      if (!def) continue
-      if (def.stat === "attr" && def.attr) attr[def.attr] += a.value
+    return it && BASE_MAP[it.baseId] ? [{ it, slot }] : []
+  })
+  // No self-qualifying items or unsupported cycles.
+  let progress = true
+  while (progress) {
+    progress = false
+    for (let i = 0; i < remaining.length; i++) {
+      const piece = remaining[i]!
+      const base = BASE_MAP[piece.it.baseId]!
+      if ((base.req.str ?? 0) > attr.str || (base.req.dex ?? 0) > attr.dex || (base.req.int ?? 0) > attr.int) continue
+      remaining.splice(i--, 1)
+      pieces.push(piece)
+      progress = true
+      for (const a of piece.it.affixes) {
+        const def = AFFIX_MAP[a.id]
+        if (def?.stat === "attr" && def.attr) attr[def.attr] += a.value
+      }
     }
   }
   for (const { it, slot } of pieces) {
-    const base = BASE_MAP[it.baseId]
-    if (!base) continue
-    const ok =
-      (base.req.str ?? 0) <= attr.str &&
-      (base.req.dex ?? 0) <= attr.dex &&
-      (base.req.int ?? 0) <= attr.int
-    if (!ok) continue
+    const base = BASE_MAP[it.baseId]!
+    if (it.uniqueId) uniques.push(it.uniqueId)
     armor += base.armor
     mana += base.mana
     firePct += base.firePct

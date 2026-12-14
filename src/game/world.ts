@@ -19,6 +19,7 @@ import { astar, center, lineOfSight, tileAt } from "./path"
 import { fnv1a32, makeRng, type Rng } from "./rng"
 import type { ClassId, DamageType, Item, Rarity, SkillDef, StatusInst } from "./types"
 import { derive, type Derived } from "./stats"
+import { basicReward, floorMutator, maxSkillRank, skillUnlockLevel } from "./design"
 export { derive } from "./stats"
 export type { Derived } from "./stats"
 
@@ -167,7 +168,7 @@ export type Player = {
 
 export type World = {
   mode: "title" | "play" | "dead" | "win"
-  overlay: "none" | "inv" | "char" | "map" | "pause" | "level" | "shrine" | "talk" | "stash"
+  overlay: "none" | "inv" | "char" | "map" | "pause" | "level" | "shrine" | "talk" | "stash" | "descent"
   classId: ClassId
   seed: number
   floorIndex: number
@@ -269,7 +270,7 @@ function floatText(w: World, x: number, z: number, text: string, color: string) 
 function statusOf(src: NonNullable<SkillDef["status"]>, type: DamageType, rank: number): StatusInst {
   return {
     id: src.id,
-    left: Math.max(src.stun, src.fear, src.dps > 0 ? 3 : 5),
+    left: src.stun || src.fear || (src.id === "burn" ? 2 : src.id === "mark" ? 6 : src.id === "snare" ? 3 : src.dps > 0 ? 3 : 5),
     tick: 0.5,
     tickAcc: 0,
     dps: src.dps * (1 + 0.15 * (rank - 1)),
@@ -490,12 +491,21 @@ export function enterTown(w: World) {
   say(w, "Veyre. La trappe est au sud. Le Sexton ne soigne qu’ici.")
 }
 
+export function nextDescent(w: World): { index: number; mutator: string | null } | null {
+  const index = w.town ? w.cleared.findIndex((c, i) => i > 0 && !c) : w.floorIndex + 1
+  if (index < 1 || index > 4) return null
+  return { index, mutator: floorMutator(w.seed, index) }
+}
+export function descend(w: World) {
+  if (w.overlay !== "descent" || (!w.town && !w.objectiveDead)) return
+  const next = nextDescent(w)
+  if (!next) return
+  if (!w.town) w.cleared[w.floorIndex] = true
+  w.overlay = "none"
+  enterFloor(w, next.index, next.mutator)
+}
 function rollMutator(w: World, floorIndex: number): string | null {
-  const def = FLOORS[floorIndex - 1]!
-  if (def.mutator) return def.mutator
-  if (floorIndex === 1) return null
-  const pool = MUTATORS.filter((m) => m.id !== "mourning" && m.id !== w.mutatorPrev)
-  return w.rng.pick(pool).id
+  return floorMutator(w.seed, floorIndex)
 }
 
 function spawnActor(w: World, plan: FloorPlan, s: FloorPlan["spawns"][number], floorIndex: number): Actor {
@@ -508,7 +518,11 @@ function spawnActor(w: World, plan: FloorPlan, s: FloorPlan["spawns"][number], f
   let tel = def.telegraph
   let armor = def.armor
   let resist = 0
-  if (s.rank === "elite") hp *= 1.8
+  if (s.rank === "elite") {
+    hp *= 1.8
+    dmg0 *= 1.15
+    dmg1 *= 1.15
+  }
   if (s.rank === "guardian") {
     hp *= 2.2
     dmg0 *= 1.2
@@ -530,7 +544,8 @@ function spawnActor(w: World, plan: FloorPlan, s: FloorPlan["spawns"][number], f
   if (w.mutator === "tithe") hp *= 1.15
   const pos = tileWorld(s.tx, s.tz)
   const aff = ELITE_AFFIXES.find((a) => a.id === s.affix)
-  const name = aff ? `${aff.name} ${def.name}` : def.name
+  const guardianNames = ["Gardien du seuil", "Chœur des cryptes", "Acolyte de la cloche"]
+  const name = s.rank === "guardian" ? guardianNames[floorIndex - 1] ?? def.name : aff ? `${aff.name} ${def.name}` : def.name
   return {
     id: s.stableId,
     enemyId: s.enemyId,
@@ -601,7 +616,7 @@ export function enterFloor(w: World, index: number, savedMutator?: string | null
   w.camX = st.x
   w.camZ = st.z
   w.gate = tileWorld(plan.start.tx, plan.start.tz)
-  w.stairs = tileWorld(plan.stairs.tx, plan.stairs.tz)
+  w.stairs = tileWorld(plan.boss.tx, plan.boss.tz)
   w.objectiveDead = false
   w.locked = false
   w.dest = null
@@ -744,9 +759,12 @@ function killActor(w: World, a: Actor) {
   const mf = clamp(d.mf + (w.mutator === "blood_moon" ? 20 : 0), 0, 150)
   for (let i = 0; i < rolls; i++) {
     const pItem = clamp((a.rank === "normal" ? 0.08 : a.rank === "elite" ? 0.45 : a.rank === "guardian" ? 0.8 : 1) * (1 + mf / 100), 0, 0.85)
-    if (!lootRng.chance(pItem)) continue
-    const rarity = rollRarity(lootRng, a.rank === "normal" ? "normal" : a.rank, mf)
-    const item = rollItem(lootRng, a.mlvl, rarity)
+    const milestone = a.rank === "guardian" && i === 0
+    if (!milestone && !lootRng.chance(pItem)) continue
+    const rolled = rollRarity(lootRng, a.rank, mf)
+    const rarity = milestone && (rolled === "normal" || rolled === "magic") ? "rare" : rolled
+    const preferred = milestone ? [CLASSES[w.classId].weapon] : undefined
+    const item = rollItem(lootRng, a.mlvl, rarity, null, preferred)
     w.drops.push({ id: item.iid, x: a.x + (i - 1) * 0.3, z: a.z + 0.2, item, gold: 0 })
   }
   if (lootRng.chance(a.rank === "elite" || a.rank === "guardian" ? 0.35 : 0.12)) {
@@ -780,6 +798,8 @@ function killActor(w: World, a: Actor) {
   if (a.rank === "boss") {
     w.questDone = true
     w.locked = false
+    w.packets = w.packets.filter(pk => pk.from !== a.id)
+    w.traps = []
     w.chests.push({ x: a.x, z: a.z, opened: false, kind: "boss" })
     say(w, "La cloche se tait. Un coffre reste au centre.")
     for (const o of w.actors) if (o.summoned) o.dead = true
@@ -799,6 +819,7 @@ function gainXp(w: World, amount: number) {
     w.player.skillPoints += 1
     gained++
   }
+  if (w.player.level >= 30) w.player.xp = 0
   if (gained) {
     const d = derive(w)
     w.player.hp = d.maxHp
@@ -828,22 +849,23 @@ function applyDamage(
     zone: boolean
     skillId?: string
     backstab?: boolean
+    dot?: boolean
   },
 ) {
   const d = derive(w)
   if (opts.toPlayer) {
-    if (w.player.iframes > 0) return
+    if (w.player.iframes > 0) return false
     const b = buffMod(w.player.statuses)
     let raw = opts.amount
     if (opts.canMiss) {
       const ar = 20 + w.floorIndex * 6
       if (w.rng.next() > hitChance(ar, d.defense)) {
         floatText(w, w.player.x, w.player.z, "raté", "#9a9086")
-        return
+        return false
       }
     }
     raw *= 1 + takenOf(w.player.statuses)
-    const taken = mitigate(raw, opts.type, d.armor + b.armor, d.res[opts.type] ?? 0)
+    const taken = mitigate(raw, opts.type, opts.dot ? 0 : d.armor + b.armor, d.res[opts.type] ?? 0)
     w.player.hp -= taken
     w.player.hurt = 0.12
     floatText(w, w.player.x, w.player.z, `${Math.round(taken)}`, opts.type === "fire" ? "#e07a3d" : "#efe6d6")
@@ -863,10 +885,10 @@ function applyDamage(
       w.overlay = "none"
       say(w, "Le caveau te reprend. L’étage, pas ton sac.")
     }
-    return
+    return true
   }
   const a = opts.actor
-  if (!a || a.dead) return
+  if (!a || a.dead) return false
   let raw = opts.amount + (d.flat[opts.type] ?? 0)
   if (opts.type === "physical") raw += Math.max(0, (d.str - 10) * 0.25)
   if (opts.type !== "physical") raw += Math.max(0, (d.int - 10) * 0.3)
@@ -877,14 +899,15 @@ function applyDamage(
   if (opts.skillId === "lector_erase" && actorStatus(a).some((s) => s.id === "mark")) raw += 20
   if (w.player.shred && opts.type === "physical") {
     raw *= 1.15
-    w.player.shred = false
   }
   if (opts.canMiss && !opts.zone) {
     if (w.rng.next() > hitChance(d.ar, a.defense)) {
       floatText(w, a.x, a.z, "raté", "#9a9086")
-      return
+      return false
     }
   }
+  if (opts.amount <= 0) return true
+  if (w.player.shred && opts.type === "physical") w.player.shred = false
   let crit = false
   if (opts.canCrit && w.rng.chance(d.crit)) {
     raw *= 1.5
@@ -892,7 +915,7 @@ function applyDamage(
   }
   let resist = a.resist
   if (opts.type === "fire" || opts.type === "cold" || opts.type === "poison") resist = a.resist
-  const taken = mitigate(raw, opts.type, opts.type === "physical" ? a.armor : 0, opts.type === "physical" ? 0 : resist)
+  const taken = mitigate(raw, opts.type, opts.type === "physical" ? a.armor + buffMod(aStatuses(a)).armor : 0, opts.type === "physical" ? 0 : resist)
   const extra = taken * takenOf(aStatuses(a))
   a.hp -= taken + extra
   a.hurt = 0.1
@@ -914,7 +937,7 @@ function applyDamage(
       say(w, "La cloche répond.")
     }
   }
-  if (d.uniques.includes("hem_thread") && behindTarget(a.x, a.z, a.facing, w.player.x, w.player.z)) {
+  if (d.uniques.includes("hem_thread") && (!opts.skillId || opts.skillId === "night_cut") && behindTarget(a.x, a.z, a.facing, w.player.x, w.player.z)) {
     addStatus(actorStatus(a), {
       id: "bleed",
       left: 3,
@@ -933,6 +956,7 @@ function applyDamage(
     })
   }
   if (a.hp <= 0) killActor(w, a)
+  return true
 }
 
 const statusBag = new WeakMap<Actor, StatusInst[]>()
@@ -950,9 +974,10 @@ function aStatuses(a: Actor) {
 
 function tickStatuses(w: World, dt: number, list: StatusInst[], x: number, z: number, onDmg: (n: number, type: DamageType) => void) {
   for (const s of list) {
+    const active = Math.max(0, Math.min(dt, s.left))
     s.left -= dt
-    if (s.dps > 0) {
-      s.tickAcc += dt
+    if (s.dps > 0 && s.tick > 0) {
+      s.tickAcc += active
       while (s.tickAcc >= s.tick) {
         s.tickAcc -= s.tick
         onDmg(s.dps * s.tick, s.type)
@@ -984,8 +1009,10 @@ export function castSkill(w: World, slot: "primary" | "secondary" | "basic") {
   if (p.dodgeT > 0) return
   if (slot === "basic") {
     if (p.swing) return
-    const aps = clamp(d.aps, 0.4, 3)
-    p.swing = { t: 0, dur: 1 / aps, hit: false, skillId: null, aim: playerAim(w) }
+    const aps = clamp(d.aps * (1 + buffMod(p.statuses).as), 0.4, 3)
+    const target = w.actors.find(a => a.id === w.targetId && !a.dead)
+    const aim = target ? Math.atan2(p.x - target.x, p.z - target.z) : playerAim(w)
+    p.swing = { t: 0, dur: 1 / aps, hit: false, skillId: null, aim }
     p.lunge = 1
     p.stealth = 0
     return
@@ -1034,7 +1061,7 @@ export function castSkill(w: World, slot: "primary" | "secondary" | "basic") {
     if (skill.id === "ashen_break") p.shred = true
     else {
       const st = statusOf(skill.buff, "physical", rank)
-      st.left = 6 + rank
+      st.left = (skill.id === "ashen_posture" ? 8 : 6) + rank - 1
       st.dps = 0
       addStatus(p.statuses, st)
     }
@@ -1076,7 +1103,7 @@ export function castSkill(w: World, slot: "primary" | "secondary" | "basic") {
         vx: dx * spd,
         vz: dz * spd,
         life: skill.lifetime,
-        dmg: rollFlat(w, skill, rank),
+        dmg: rollFlat(w, skill, rank) + ((d.dmin + d.dmax) / 2) * skill.weaponScale * (1 + 0.12 * (rank - 1)),
         type: skill.flat?.type ?? "physical",
         pierce: skill.pierce + (d.uniques.includes("unwritten_page") && skill.id === "lector_bolt" ? 1 : 0),
         hits: [],
@@ -1098,7 +1125,7 @@ export function castSkill(w: World, slot: "primary" | "secondary" | "basic") {
       x: p.x + (dx / mag) * dist,
       z: p.z + (dz / mag) * dist,
       r: skill.radius * (w.thick ? 1.15 : 1),
-      life: skill.lifetime,
+      life: skill.lifetime + skill.delay,
       age: 0,
       tick: skill.tick,
       acc: skill.tick,
@@ -1132,7 +1159,7 @@ function strikeArc(w: World, skill: SkillDef, aim: number, rank: number) {
     for (let i = 0; i < hits; i++) {
       const back = skill.backstab && behindTarget(a.x, a.z, a.facing, w.player.x, w.player.z)
       const amount = ((d.dmin + d.dmax) / 2) * (isolated ? scale * 0.4 : scale)
-      applyDamage(w, {
+      const hit = applyDamage(w, {
         x: a.x,
         z: a.z,
         amount,
@@ -1145,7 +1172,7 @@ function strikeArc(w: World, skill: SkillDef, aim: number, rank: number) {
         skillId: skill.id,
         backstab: back,
       })
-      if (skill.status && !a.dead) addStatus(actorStatus(a), statusOf(skill.status, "physical", rank))
+      if (hit && skill.status && !a.dead) addStatus(actorStatus(a), statusOf(skill.status, "physical", rank))
     }
   }
 }
@@ -1153,7 +1180,7 @@ function strikeArc(w: World, skill: SkillDef, aim: number, rank: number) {
 function hitActorWithSkill(w: World, a: Actor, skill: SkillDef, rank: number, zone: boolean) {
   const amount = rollFlat(w, skill, rank)
   const type = skill.flat?.type ?? "physical"
-  applyDamage(w, {
+  const hit = applyDamage(w, {
     x: a.x,
     z: a.z,
     amount,
@@ -1165,6 +1192,7 @@ function hitActorWithSkill(w: World, a: Actor, skill: SkillDef, rank: number, zo
     zone,
     skillId: skill.id,
   })
+  if (!hit) return
   if (skill.status && !a.dead) addStatus(actorStatus(a), statusOf(skill.status, type, rank))
   if (skill.status?.stun) a.recover = Math.max(a.recover, skill.status.stun)
   if (skill.status?.fear) a.leash = -1
@@ -1173,11 +1201,14 @@ function hitActorWithSkill(w: World, a: Actor, skill: SkillDef, rank: number, zo
 function basicHit(w: World) {
   const d = derive(w)
   const aim = w.player.swing?.aim ?? w.player.facing
+  let anyHit = false
+  let rearHit = false
   for (const a of w.actors) {
     if (a.dead) continue
     if (!inArc(w.player.x, w.player.z, aim, a.x, a.z, d.range + 0.3, 50)) continue
-    const amount = d.dmin + w.rng.next() * (d.dmax - d.dmin)
-    applyDamage(w, {
+    const rear = behindTarget(a.x, a.z, a.facing, w.player.x, w.player.z)
+    const amount = (d.dmin + w.rng.next() * (d.dmax - d.dmin)) * (w.classId === "nightwire" && rear ? 1.2 : 1)
+    const hit = applyDamage(w, {
       x: a.x,
       z: a.z,
       amount,
@@ -1188,7 +1219,11 @@ function basicHit(w: World) {
       canCrit: true,
       zone: false,
     })
+    if (hit) { anyHit = true; rearHit ||= rear }
   }
+  const reward = basicReward(w.classId, anyHit, rearHit)
+  w.player.stamina = Math.min(100, w.player.stamina + reward.stamina)
+  w.player.mana = Math.min(d.maxMana, w.player.mana + reward.mana)
 }
 
 function dodge(w: World) {
@@ -1258,9 +1293,8 @@ export function interact(w: World) {
       return
     }
     if (near(w.townGate.x, w.townGate.z)) {
-      const next = Math.min(4, w.cleared.findIndex((c, i) => i > 0 && !c))
-      const dest = next === -1 ? 4 : next
-      enterFloor(w, dest === 0 ? 1 : dest)
+      if (nextDescent(w)) w.overlay = "descent"
+      else say(w, "La cloche est brisée. Une nouvelle graine attend au menu.")
       return
     }
     return
@@ -1300,8 +1334,7 @@ export function interact(w: World) {
       say(w, "Veyre a encore un ciel. Pour l’instant.")
       return
     }
-    w.cleared[w.floorIndex] = true
-    enterFloor(w, w.floorIndex + 1)
+    w.overlay = "descent"
     return
   }
   if (w.objectiveDead && near(w.gate.x, w.gate.z, 1.6)) {
@@ -1314,8 +1347,11 @@ function takeDrop(w: World, drop: Drop) {
   if (drop.gold) {
     w.gold += drop.gold
     floatText(w, drop.x, drop.z, `+${drop.gold} or`, "#d4a017")
-    w.drops = w.drops.filter((d) => d !== drop)
-    return
+    drop.gold = 0
+    if (!drop.item) {
+      w.drops = w.drops.filter((d) => d !== drop)
+      return
+    }
   }
   if (!drop.item) return
   if (drop.item.baseId === "potion_hp" || drop.item.baseId === "potion_mana") {
@@ -1381,18 +1417,19 @@ export function shrineChoice(w: World, accept: boolean) {
       fear: 0,
     })
   } else if (id === "ash") {
-    const mag = p.inv.findIndex((it) => it && it.rarity !== "normal" && it.rarity !== "legendary")
-    if (mag < 0) {
-      say(w, "La cendre ne trouve rien à manger.")
+    const sacrifices = p.inv.map((it, i) => it?.rarity === "magic" ? i : -1).filter(i => i >= 0)
+    const candidates = Object.values(p.equip).filter((it): it is Item => !!it && it.rarity === "normal" && !it.uniqueId)
+    if (!sacrifices.length || !candidates.length) {
+      say(w, "Il faut un objet magique à sacrifier et un objet commun équipé.")
       return
     }
+    const mag = w.rng.pick(sacrifices)
+    const eq = w.rng.pick(candidates)
+    const rolled = rollItem(w.rng, eq.ilvl, "magic")
+    if (!rolled.affixes.length) return
     p.inv[mag] = null
-    const eq = (Object.keys(p.equip) as (keyof Equip)[]).map((k) => p.equip[k]).find((it) => it && it.rarity === "normal" && !it.uniqueId)
-    if (eq) {
-      eq.rarity = "magic"
-      const rolled = rollItem(w.rng, eq.ilvl, "magic")
-      eq.affixes = rolled.affixes
-    }
+    eq.rarity = "magic"
+    eq.affixes = rolled.affixes.slice(0, 1)
   } else if (id === "thirst") {
     if (p.mana < 30) {
       say(w, "Tu n’as pas trente de souffle à donner.")
@@ -1459,14 +1496,14 @@ export function spendSkill(w: World, id: string) {
   if (!sk || sk.classId !== w.classId) return
   if (w.player.skillPoints <= 0) return
   const rank = w.player.ranks[id] ?? 0
-  if (rank >= 5) return
+  if (w.player.level < skillUnlockLevel(sk) || rank >= maxSkillRank(sk)) return
   w.player.skillPoints--
   w.player.ranks[id] = rank + 1
 }
 
 export function setBar(w: World, id: string, slot: "primary" | "secondary") {
   const sk = SKILL_MAP[id]
-  if (!sk || sk.passive) return
+  if (!sk || sk.passive || sk.classId !== w.classId) return
   if ((w.player.ranks[id] ?? 0) <= 0) return
   w.player.bar[slot] = id
 }
@@ -1536,7 +1573,7 @@ function enemyStep(w: World, a: Actor, dt: number) {
   a.hurt = Math.max(0, a.hurt - dt)
   const sts = actorStatus(a)
   tickStatuses(w, dt, sts, a.x, a.z, (n, type) => {
-    const dealt = mitigate(n, type, type === "physical" ? a.armor : 0, type === "physical" ? 0 : a.resist)
+    const dealt = mitigate(n, type, 0, type === "physical" ? 0 : a.resist)
     a.hp -= dealt
     if (a.hp <= 0) killActor(w, a)
   })
@@ -1557,7 +1594,7 @@ function enemyStep(w: World, a: Actor, dt: number) {
     }
   }
   if (a.attack === "boss") {
-    bossStep(w, a, dt, dist)
+    if (w.arena && (w.locked || (p.x > w.arena.x && p.z > w.arena.z && p.x < w.arena.x + w.arena.w && p.z < w.arena.z + w.arena.h))) bossStep(w, a, dt, dist)
     return
   }
   if (fear) {
@@ -1693,14 +1730,14 @@ function bossStep(w: World, a: Actor, dt: number, dist: number) {
   const ratio = a.hp / a.maxHp
   if (ratio < 0.7 && a.phaseSaid < 1) {
     a.phaseSaid = 1
-    say(w, "Il lève la cloche.")
+    say(w, "Le sol se souvient.")
   }
   if (ratio < 0.35 && a.phaseSaid < 2) {
     a.phaseSaid = 2
     say(w, "Il dit ton nom.")
     a.move = ENEMIES.mournful_sacristan.move * 1.35
   }
-  if (!w.locked && w.arena && dist < 8) {
+  if (!w.locked && w.arena) {
     const inside =
       p.x > w.arena.x && p.z > w.arena.z && p.x < w.arena.x + w.arena.w && p.z < w.arena.z + w.arena.h
     if (inside) {
@@ -1873,6 +1910,7 @@ export function step(w: World, dt: number) {
       z: p.z,
       amount: n,
       type,
+      dot: true,
       toPlayer: true,
       canMiss: false,
       canCrit: false,
@@ -1924,6 +1962,7 @@ export function step(w: World, dt: number) {
     p.facing = faceToward(p.facing, p.dodgeX, p.dodgeZ, dt)
   } else if (wish.mag > 0.05) {
     w.dest = null
+    w.targetId = null
     const spd = d.move * moveMul
     const mv = slide(w, p.x, p.z, wish.x * spd * dt, wish.z * spd * dt, 0.38)
     mx = mv.x - p.x
@@ -1943,6 +1982,8 @@ export function step(w: World, dt: number) {
       const m = Math.hypot(dx, dz) || 1
       const spd = d.move * moveMul
       const mv = slide(w, p.x, p.z, (dx / m) * spd * dt, (dz / m) * spd * dt, 0.38)
+      mx = mv.x - p.x
+      mz = mv.z - p.z
       p.x = mv.x
       p.z = mv.z
       p.facing = faceToward(p.facing, dx, dz, dt)
@@ -1955,10 +1996,13 @@ export function step(w: World, dt: number) {
     else {
       const spd = d.move * moveMul
       const mv = slide(w, p.x, p.z, (dx / m) * spd * dt, (dz / m) * spd * dt, 0.38)
+      mx = mv.x - p.x
+      mz = mv.z - p.z
       p.x = mv.x
       p.z = mv.z
       p.facing = faceToward(p.facing, dx, dz, dt)
-      if (Math.hypot(mv.x - p.x, mv.z - p.z) < 0.0001 && m > 0.4) w.dest = null
+      // Compare against the previous position, not the already updated player.
+      if (Math.hypot(mx, mz) < 0.0001 && m > 0.4) w.dest = null
     }
   }
   p.speed = dt > 0 ? Math.hypot(mx, mz) / dt : 0
@@ -2059,7 +2103,7 @@ export function step(w: World, dt: number) {
         if (Math.hypot(pr.x - a.x, pr.z - a.z) < a.radius + 0.25) {
           pr.hits.push(a.id)
           const sk = SKILL_MAP[pr.skillId]
-          applyDamage(w, {
+          const hit = applyDamage(w, {
             x: a.x,
             z: a.z,
             amount: pr.dmg,
@@ -2071,8 +2115,8 @@ export function step(w: World, dt: number) {
             zone: false,
             skillId: pr.skillId,
           })
-          if (pr.status && !a.dead) addStatus(actorStatus(a), statusOf(pr.status, pr.type, w.player.ranks[pr.skillId] ?? 1))
-          if (pr.split) {
+          if (hit && pr.status && !a.dead) addStatus(actorStatus(a), statusOf(pr.status, pr.type, w.player.ranks[pr.skillId] ?? 1))
+          if (hit && pr.split) {
             pr.split = false
             const ang = Math.atan2(-pr.vx, -pr.vz) + (18 * Math.PI) / 180
             w.projs.push({
@@ -2137,7 +2181,12 @@ export function step(w: World, dt: number) {
   }
 
   for (const dr of [...w.drops]) {
-    if (dr.gold && Math.hypot(dr.x - p.x, dr.z - p.z) < 0.85) takeDrop(w, dr)
+    if (dr.gold && Math.hypot(dr.x - p.x, dr.z - p.z) < 0.85) {
+      w.gold += dr.gold
+      floatText(w, p.x, p.z, `+${dr.gold} or`, "#d4a017")
+      dr.gold = 0
+      if (!dr.item) w.drops = w.drops.filter(d => d !== dr)
+    }
   }
   reveal(w)
   const k = 1 - Math.exp(-dt * 8)

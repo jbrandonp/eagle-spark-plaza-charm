@@ -432,7 +432,7 @@ export function generateFloor(
       push({
         stableId: `${floorIndex}:${room.id}:g`,
         enemyId: def.boss ? "grave_brute" : rng.pick(def.foes),
-        rank: "guardian",
+        rank: "elite",
         tx: c.tx,
         tz: c.tz,
         affix: rng.pick(ELITES),

@@ -15,6 +15,7 @@ import {
   xpToNext,
 } from "@/game/data"
 import { describeAffix } from "@/game/loot"
+import { CLASS_TRAITS, FLOOR_INTENT, maxSkillRank, skillUnlockLevel } from "@/game/design"
 import { decodeSave, encodeSave } from "@/game/save"
 import { renderWorld } from "@/game/render"
 import {
@@ -26,6 +27,8 @@ import {
   clickAt,
   createWorld,
   derive,
+  descend,
+  nextDescent,
   enterTown,
   equipItem,
   healTown,
@@ -274,6 +277,7 @@ export function AbyssGame() {
                   >
                     <span className="font-display block text-2xl">{c.name}</span>
                     <span className="mt-1 block text-sm opacity-80">{c.blurb}</span>
+                    <span className="mt-2 block text-xs text-gold">{CLASS_TRAITS[id].name} — {CLASS_TRAITS[id].description}</span>
                   </button>
                 )
               })}
@@ -393,6 +397,18 @@ export function AbyssGame() {
           {world.overlay !== "none" && (
             <div className="absolute inset-0 flex items-end justify-center bg-bg/70 p-3 sm:items-center">
               <div className="panel max-h-[92dvh] w-full max-w-3xl overflow-y-auto p-4">
+                {world.overlay === "descent" && (() => {
+                  const next = nextDescent(world)
+                  const mutator = MUTATORS.find(m => m.id === next?.mutator)
+                  return next && <div>
+                    <p className="text-sm text-gold">Étage {next.index} / 4</p>
+                    <h2 className="font-display text-4xl">{FLOORS[next.index - 1]?.name}</h2>
+                    <p className="mt-3">{FLOOR_INTENT[next.index - 1]}</p>
+                    <p className="mt-2 text-gold">{mutator?.name ?? "Sans mutateur"}</p>
+                    <p className="text-muted">{mutator?.line ?? "Aucune malédiction supplémentaire."}</p>
+                    <div className="mt-4 flex gap-2"><button className="btn btn-blood" onClick={() => { descend(world); bump(n => n + 1) }}>Descendre</button><button className="btn" onClick={() => close(world, bump)}>Revenir</button></div>
+                  </div>
+                })()}
                 {world.overlay === "pause" && (
                   <Pause
                     world={world}
@@ -672,6 +688,7 @@ function Character({ world, onChange, onClose }: { world: World; onChange: () =>
       <p className="text-muted">
         Niveau {world.player.level} · {world.player.xp}/{xpToNext(world.player.level)} · {world.player.unspent} points · {world.player.skillPoints} gestes
       </p>
+      <p className="mt-2 text-gold">{CLASS_TRAITS[world.classId].name} — {CLASS_TRAITS[world.classId].description}</p>
       <div className="mt-3 flex flex-wrap gap-2">
         {(["str", "dex", "int", "vit", "nrg"] as const).map((k) => (
           <button key={k} className="btn" onClick={() => { spendAttr(world, k); onChange() }}>
@@ -690,10 +707,10 @@ function Character({ world, onChange, onClose }: { world: World; onChange: () =>
             return (
               <div key={s.id} className="mt-2 flex flex-wrap items-center gap-2">
                 <div className="min-w-40 flex-1">
-                  <p>{s.name} · {rank}/5 {s.passive ? "· passif" : ""}</p>
+                  <p>{s.name} · {rank}/{maxSkillRank(s)} {s.passive ? "· passif" : ""} {world.player.level < skillUnlockLevel(s) ? `· niveau ${skillUnlockLevel(s)} requis` : ""}</p>
                   <p className="text-sm text-muted">{s.desc}</p>
                 </div>
-                <button className="btn" onClick={() => { spendSkill(world, s.id); onChange() }}>+</button>
+                <button className="btn" disabled={world.player.level < skillUnlockLevel(s) || world.player.skillPoints <= 0 || rank >= maxSkillRank(s)} onClick={() => { spendSkill(world, s.id); onChange() }}>+</button>
                 {!s.passive && rank > 0 && (
                   <>
                     <button className="btn" onClick={() => { setBar(world, s.id, "primary"); onChange() }}>Droit</button>

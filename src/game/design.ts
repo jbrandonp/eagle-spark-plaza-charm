@@ -1,0 +1,41 @@
+import { CLASSES, FLOORS, MUTATORS, SKILLS } from "./data"
+import { fnv1a32, makeRng } from "./rng"
+import type { ClassId, SkillDef } from "./types"
+
+export const CLASS_TRAITS: Record<ClassId, { name: string; description: string }> = {
+  ashen: { name: "Souffle de fer", description: "Une attaque de base réussie rend 4 souffle. Alterne coups et grands gestes." },
+  lector: { name: "Lecture du sang", description: "Une attaque de base réussie rend 6 mana, même sous Silence." },
+  nightwire: { name: "Angle mort", description: "Une attaque de base dans le dos inflige 20 % de dégâts de plus et rend 5 souffle." },
+}
+export function basicReward(classId: ClassId, hit: boolean, rear: boolean) {
+  return {
+    stamina: hit ? classId === "ashen" ? 4 : classId === "nightwire" && rear ? 5 : 0 : 0,
+    mana: hit && classId === "lector" ? 6 : 0,
+  }
+}
+export function skillUnlockLevel(skill: SkillDef): number {
+  const c = CLASSES[skill.classId]
+  if (skill.id === c.primary || skill.id === c.secondary) return 1
+  const tree = SKILLS.filter(s => s.classId === skill.classId && s.tree === skill.tree)
+  return [2, 3, 5, 7][Math.max(0, tree.findIndex(s => s.id === skill.id))] ?? 7
+}
+export function maxSkillRank(skill: SkillDef): number { return skill.passive ? 1 : 5 }
+export function floorMutator(seed: number, floor: number): string | null {
+  let previous: string | null = null
+  for (let i = 1; i <= floor; i++) {
+    const definition = FLOORS[i - 1]
+    if (!definition) return null
+    if (i === 1 || definition.mutator) previous = definition.mutator
+    else {
+      const pool = MUTATORS.filter(m => m.id !== "mourning" && m.id !== previous)
+      previous = makeRng(fnv1a32(`mutator:${seed}:${i}`)).pick(pool).id
+    }
+  }
+  return previous
+}
+export const FLOOR_INTENT = [
+  "Apprendre les coups annoncés, puis affronter le gardien de la porte.",
+  "Combiner placement et vitesse face aux chauves-cryptes.",
+  "Utiliser les couloirs, les distances et le contrôle face aux cultistes.",
+  "Lire la cloche, les pièges et les invocations. Briser le nom du Sacristain.",
+]

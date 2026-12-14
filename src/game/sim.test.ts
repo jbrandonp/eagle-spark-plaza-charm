@@ -6,7 +6,8 @@ import { generateValidated } from "./dungeon"
 import { hashTiles, makeRng, fnv1a32 } from "./rng"
 import { rollItem, reserveItemIds, makeStarter, rollRarity } from "./loot"
 import { AFFIX_MAP } from "./data"
-import { applySave, createWorld, enterFloor, restartFloor, toSave } from "./world"
+import { applySave, createWorld, enterFloor, restartFloor, toSave, descend, interact, nextDescent, step, spendSkill, derive } from "./world"
+import { basicReward, floorMutator } from "./design"
 
 test("armor ignores fire and floors at 1", () => {
   assert.ok(Math.abs(mitigate(100, "physical", 20, 0) - 100 * (100 / 120)) < 1e-6)
@@ -119,4 +120,58 @@ test("RNG can restore the zero state exactly", () => {
 
 test("loot seed fixture is stable across versions", () => {
   assert.equal(fnv1a32("1:1:0:1:0:0"), 2477061190)
+})
+
+test("class traits reward actual hits, not misses", () => {
+  assert.deepEqual(basicReward("ashen", true, false), {stamina:4,mana:0})
+  assert.deepEqual(basicReward("lector", true, false), {stamina:0,mana:6})
+  assert.deepEqual(basicReward("nightwire", true, true), {stamina:5,mana:0})
+  assert.deepEqual(basicReward("nightwire", false, true), {stamina:0,mana:0})
+})
+test("mutators depend on seed and cannot repeat", () => {
+  for (let seed=1;seed<=50;seed++) {
+    assert.equal(floorMutator(seed,1),null)
+    assert.notEqual(floorMutator(seed,2),floorMutator(seed,3))
+    assert.equal(floorMutator(seed,4),"mourning")
+  }
+})
+test("descent preview is enforced and uses its announced mutator", () => {
+  const w=createWorld("ashen",42)
+  w.player.x=w.townGate.x; w.player.z=w.townGate.z
+  interact(w)
+  assert.equal(w.overlay,"descent")
+  assert.equal(w.floorIndex,0)
+  const next=nextDescent(w)
+  descend(w)
+  assert.equal(w.floorIndex,next?.index)
+  assert.equal(w.mutator,next?.mutator)
+})
+test("click movement continues beyond the first frame", () => {
+  const w=createWorld("ashen",1)
+  const x=w.player.x
+  w.dest={x:x+2,z:w.player.z}
+  for(let i=0;i<20;i++) step(w,1/60)
+  assert.ok(w.player.x-x>0.5)
+})
+test("skill unlock gates and inactive equipment are respected", () => {
+  const w=createWorld("ashen",1)
+  w.player.skillPoints=2
+  spendSkill(w,"ashen_execute")
+  assert.equal(w.player.ranks.ashen_execute,undefined)
+  const weapon=makeStarter("axe_grave")
+  weapon.affixes=[{id:"str",value:5}]
+  w.player.equip.weapon=weapon
+  assert.equal(derive(w).str,w.player.attrs.str)
+  assert.deepEqual(derive(w).tags,["unarmed"])
+})
+test("combined gold and equipment drop does not destroy equipment", () => {
+  const w=createWorld("ashen",1)
+  enterFloor(w,1)
+  const item=makeStarter("axe_crude")
+  w.drops.push({id:item.iid,x:w.player.x,z:w.player.z,gold:40,item})
+  step(w,1/60)
+  assert.equal(w.gold,40)
+  assert.equal(w.drops[0]?.item?.iid,item.iid)
+  interact(w)
+  assert.ok(w.player.inv.some(i=>i?.iid===item.iid))
 })

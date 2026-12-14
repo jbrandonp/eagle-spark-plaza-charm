@@ -20,7 +20,7 @@ export function reserveItemIds(items: readonly (Item | null)[]) {
 const WEIGHTS: Record<string, number[]> = {
   normal: [70, 26, 4, 0, 0],
   elite: [20, 55, 22, 3, 0],
-  guardian: [0, 45, 45, 9, 1],
+  guardian: [0, 45, 46, 9, 0],
   boss: [0, 20, 50, 25, 5],
 }
 const ORDER: Rarity[] = ["normal", "magic", "rare", "epic", "legendary"]
@@ -28,7 +28,7 @@ const ORDER: Rarity[] = ["normal", "magic", "rare", "epic", "legendary"]
 export function rollRarity(rng: Rng, rank: string, mf: number): Rarity {
   const base = WEIGHTS[rank] ?? WEIGHTS.normal!
   const mult = 1 + clamp(mf, 0, 150) / 150
-  const w = base.map((v, i) => (i === 0 ? v : v * mult))
+  const w = base.map((v, i) => v * Math.pow(mult, i / 2))
   const sum = w.reduce((a, b) => a + b, 0)
   let r = rng.next() * sum
   for (let i = 0; i < w.length; i++) {
@@ -51,12 +51,13 @@ function rollAffix(rng: Rng, ilvl: number, families: Set<string>, kind?: "prefix
   return { id: aff.id, value: rng.int(t[0], t[1]) }
 }
 
-export function rollItem(rng: Rng, ilvl: number, rarity: Rarity, uniqueId: string | null = null): Item {
+export function rollItem(rng: Rng, ilvl: number, rarity: Rarity, uniqueId: string | null = null, preferredBaseIds?: readonly string[]): Item {
   if (uniqueId) {
     const u = UNIQUES.find((x) => x.id === uniqueId)!
     return { iid: iid(), baseId: u.baseId, rarity: "legendary", ilvl, affixes: [], uniqueId }
   }
-  const base = rng.pick(BASES)
+  const preferred = preferredBaseIds ? BASES.filter(b => preferredBaseIds.includes(b.id)) : []
+  const base = rng.pick(preferred.length && rng.chance(0.35) ? preferred : BASES)
   const affixes: { id: string; value: number }[] = []
   const families = new Set<string>()
   const add = (kind?: "prefix" | "suffix") => {
