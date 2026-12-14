@@ -3,15 +3,21 @@ const Expedition = preload("res://scripts/sim/expedition.gd")
 const Movement = preload("res://scripts/sim/movement.gd")
 const Dungeon = preload("res://scripts/sim/dungeon.gd")
 const AudioDirector = preload("res://scripts/audio_director.gd")
+const ActorVisual=preload("res://scripts/actor_visual.gd")
+const ArtDirector=preload("res://scripts/art_director.gd")
 var sim: RefCounted
 var world_root:Node3D
-var player:MeshInstance3D
+var player:Node3D
 var camera:Camera3D
 var camera_offset:Vector3
 var hud:Label
 var status:Label
 var visual_floor:int=0
-var enemy_pool:Array[MeshInstance3D]=[]
+var enemy_pool:Array[Node3D]=[]
+var line_warning:BoxMesh
+var circle_warning:CylinderMesh
+var previous_player:=Vector3.ZERO
+var visual_dt:float=0.016
 var warning_pool:Array[MeshInstance3D]=[]
 var shot_pool:Array[MeshInstance3D]=[]
 var drop_pool:Array[MeshInstance3D]=[]
@@ -68,7 +74,9 @@ func _ready()->void:
 	light.light_energy=1.2
 	add_child(light)
 	var colors:Dictionary={"ashen":"#a64c38","lector":"#5288a4","nightwire":"#557f61"}
-	player=box(self,Vector3(0.7,1.3,0.7),Color(colors[sim.class_id]))
+	player=ActorVisual.new()
+	add_child(player)
+	player.configure(sim.class_id)
 	camera=Camera3D.new()
 	add_child(camera)
 	camera.projection=Camera3D.PROJECTION_ORTHOGONAL
@@ -77,10 +85,9 @@ func _ready()->void:
 	camera_offset=camera.basis.z*18
 	camera.make_current()
 	for i in range(40):
-		var actor_mesh:=CapsuleMesh.new()
-		actor_mesh.radius=0.38
-		actor_mesh.height=1.4
-		enemy_pool.append(figure(self,actor_mesh,Color("#cbbba4")))
+		var actor:=ActorVisual.new()
+		add_child(actor)
+		enemy_pool.append(actor)
 		var label:=Label3D.new()
 		label.billboard=BaseMaterial3D.BILLBOARD_ENABLED
 		label.font_size=28
@@ -89,12 +96,10 @@ func _ready()->void:
 		add_child(label)
 		enemy_labels.append(label)
 		drop_pool.append(box(self,Vector3(0.3,0.3,0.3),Color("#d4a017")))
-	for i in range(24):
-		var disc:=CylinderMesh.new()
-		disc.top_radius=1
-		disc.bottom_radius=1
-		disc.height=0.025
-		warning_pool.append(figure(self,disc,Color("#dc5148"),true))
+	circle_warning=CylinderMesh.new()
+	circle_warning.top_radius=1;circle_warning.bottom_radius=1;circle_warning.height=0.025
+	line_warning=BoxMesh.new();line_warning.size=Vector3(1,0.025,1)
+	for i in range(24):warning_pool.append(figure(self,circle_warning,Color("#dc5148"),true))
 	for i in range(32):
 		var sphere:=SphereMesh.new()
 		sphere.radius=0.15
@@ -286,10 +291,8 @@ func rebuild_floor()->void:
 		multimesh.set_instance_transform(i,Transform3D(Basis.IDENTITY,p3(Expedition.center(coords[i]),-0.1)))
 	var visual:=MultiMeshInstance3D.new()
 	visual.multimesh=multimesh
-	var mat:=StandardMaterial3D.new()
-	var palette:Array[Color]=[Color("#36373d"),Color("#39323c"),Color("#40312c"),Color("#31323b")]
-	mat.albedo_color=palette[visual_floor-1]
-	visual.material_override=mat
+	var palette:Array[Color]=[Color("#55545a"),Color("#49404b"),Color("#584339"),Color("#3c414e")]
+	visual.material_override=ArtDirector.stone(palette[visual_floor-1])
 	world_root.add_child(visual)
 	var walls:=MultiMesh.new()
 	walls.transform_format=MultiMesh.TRANSFORM_3D
@@ -307,9 +310,8 @@ func rebuild_floor()->void:
 	for i in range(wall_coords.size()):walls.set_instance_transform(i,Transform3D(Basis.IDENTITY,p3(Expedition.center(wall_coords[i]),0.325)))
 	var wall_view:=MultiMeshInstance3D.new()
 	wall_view.multimesh=walls
-	var wall_mat:=StandardMaterial3D.new()
-	wall_mat.albedo_color=palette[visual_floor-1].darkened(0.4)
-	wall_view.material_override=wall_mat
+	wall_view.material_override=ArtDirector.stone(palette[visual_floor-1].darkened(0.4))
+	for room in sim.plan["rooms"]:ArtDirector.room_detail(world_root,p3(Expedition.center(room["center"])),int(room["radius"]),String(room["kind"]),palette[visual_floor-1])
 	world_root.add_child(wall_view)
 	var gate:=box(world_root,Vector3(1.5,0.12,1.5),Color("#a68145"))
 	gate.position=p3(Expedition.center(sim.plan["boss"]),0.04)
@@ -319,7 +321,7 @@ func rebuild_floor()->void:
 	chest_view=box(world_root,Vector3(1,0.65,0.7),Color("#8c6841"))
 	chest_view.position=p3(sim.chest_pos,0.33)
 	chest_view.visible=sim.chest_pos!=Vector2.ZERO and not sim.chest_opened
-	player.position=p3(sim.pos,0.65)
+	player.position=p3(sim.pos,0)
 	camera.position=player.position+camera_offset
 
 func tint(visual:MeshInstance3D,color:Color)->void:
@@ -327,21 +329,28 @@ func tint(visual:MeshInstance3D,color:Color)->void:
 	mat.albedo_color=color
 
 func update_visuals()->void:
-	player.position=p3(sim.pos,0.65)
+	player.position=p3(sim.pos,0)
+	player.configure(sim.class_id)
 	player.rotation.y=atan2(-sim.facing.x,-sim.facing.y)
+	player.animate(visual_dt,player.position.distance_to(previous_player)>0.015,clampf(sim.windup*3.0,0.0,1.0),sim.dodge_timer>0.15)
+	previous_player=player.position
 	for i in range(enemy_pool.size()):
 		var visual:=enemy_pool[i]
 		visual.visible=i<sim.enemies.size() and float(sim.enemies[i]["hp"])>0
 		enemy_labels[i].visible=false
 		if not visual.visible:continue
 		var e:Dictionary=sim.enemies[i]
-		visual.position=p3(e["pos"],0.7)
+		visual.configure(String(e["kind"]))
+		var next_position:=p3(e["pos"],0)
+		var moving:bool=visual.position.distance_to(next_position)>0.015
+		visual.position=next_position
+		visual.rotation.y=atan2(-float(e["facing"].x),-float(e["facing"].y))
 		visual.scale=Vector3.ONE*(1.7 if e["rank"]=="boss" else 1.15 if e["rank"]=="guardian" else 1.0)
-		tint(visual,Color(enemy_colors.get(e["kind"],"#cbbba4")))
+		visual.animate(visual_dt,moving,clampf(float(e["recover"])*2,0,1))
 		if Vector2(e["pos"]).distance_to(sim.pos)<7.5:
 			var label:=enemy_labels[i]
 			label.visible=true
-			label.position=visual.position+Vector3(0,1.1*visual.scale.y,0)
+			label.position=visual.position+Vector3(0,1.9*visual.scale.y,0)
 			label.text="%s %s %d/%d"%[sim.rules["enemies"][e["kind"]]["name"],e.get("affix",""),e["hp"],e["max_hp"]]
 			label.modulate=Color("#efc778") if e["rank"]!="normal" else Color("#e8dfd2")
 	for i in range(warning_pool.size()):
@@ -354,10 +363,12 @@ func update_visuals()->void:
 		if w["shape"]=="line" or w["shape"]=="projectile":
 			var dir:Vector2=w["direction"]
 			var length:float=4 if w["shape"]=="line" else 12
+			visual.mesh=line_warning
 			visual.position=p3(at+dir*length/2,0.035)
-			visual.scale=Vector3(0.6,1,length/2)
+			visual.scale=Vector3(1.2 if w["shape"]=="line" else 0.65,1,length)
 			visual.rotation.y=atan2(dir.x,dir.y)
 		else:
+			visual.mesh=circle_warning
 			visual.position=p3(at,0.035)
 			visual.scale=Vector3(size,1,size)
 			visual.rotation.y=0
@@ -400,6 +411,7 @@ func cursor()->Vector2:
 	return Vector2(p.x,p.z)
 
 func _physics_process(delta:float)->void:
+	visual_dt=delta
 	if Input.is_action_just_pressed("inventory"):menu_action("bag")
 	if Input.is_action_just_pressed("map"):menu_action("map")
 	if skills_panel.visible or bag_panel.visible:
