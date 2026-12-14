@@ -19,6 +19,9 @@ var zone_pool:Array[MeshInstance3D]=[]
 var enemy_labels:Array[Label3D]=[]
 var lore_pool:Array[MeshInstance3D]=[]
 var audio:Node
+var skills_panel:PanelContainer
+var skill_list:VBoxContainer
+var shrine_view:MeshInstance3D
 var autosave_timer:float=0
 var aim:=Vector2.ZERO
 var enemy_colors:Dictionary={"bone_thrall":"#cbbba4","crypt_bat":"#6d5a78","ash_cultist":"#a25639","grave_brute":"#72614f","mournful_sacristan":"#b58d57"}
@@ -112,11 +115,20 @@ func _ready()->void:
 	var actions:=HBoxContainer.new()
 	actions.position=Vector2(24,200)
 	ui.add_child(actions)
-	for action in [["Équiper le meilleur","equip"],["+ Sort 1","primary"],["+ Sort 2","secondary"],["Serment du fer","vow"],["Sauver","save"],["Charger","load"],["Musique","music"]]:
+	for action in [["Équiper le meilleur","equip"],["+ Sort 1","primary"],["+ Sort 2","secondary"],["Serment du fer","vow"],["Sauver","save"],["Charger","load"],["Musique","music"],["Talents","talents"]]:
 		var button:=Button.new()
 		button.text=action[0]
 		button.pressed.connect(menu_action.bind(action[1]))
 		actions.add_child(button)
+	skills_panel=PanelContainer.new()
+	skills_panel.position=Vector2(24,245)
+	ui.add_child(skills_panel)
+	var scroll:=ScrollContainer.new()
+	scroll.custom_minimum_size=Vector2(550,340)
+	skills_panel.add_child(scroll)
+	skill_list=VBoxContainer.new()
+	scroll.add_child(skill_list)
+	skills_panel.hide()
 	rebuild_floor()
 	update_visuals()
 
@@ -130,6 +142,42 @@ func menu_action(action:String)->void:
 		"save":save_run()
 		"load":load_run()
 		"music":audio.toggle_music()
+		"talents":
+			skills_panel.visible=not skills_panel.visible
+			if skills_panel.visible:refresh_skills()
+
+func refresh_skills()->void:
+	for child in skill_list.get_children():
+		skill_list.remove_child(child);child.queue_free()
+	for s in sim.catalog["skills"]:
+		if s["classId"]!=sim.class_id:continue
+		var row:=HBoxContainer.new()
+		skill_list.add_child(row)
+		var title:=Label.new()
+		title.text="%s / %s (%d/%d) niv.%d"%[s["tree"],s["name"],sim.ranks.get(s["id"],0),s["maxRank"],s["unlock"]]
+		title.custom_minimum_size.x=290
+		title.tooltip_text=s["desc"]
+		row.add_child(title)
+		var learn_button:=Button.new()
+		learn_button.text="+"
+		learn_button.disabled=sim.level<int(s["unlock"]) or sim.skill_points<=0 or int(sim.ranks.get(s["id"],0))>=int(s["maxRank"])
+		learn_button.pressed.connect(learn_talent.bind(s["id"]))
+		row.add_child(learn_button)
+		if s["passive"]=="": 
+			for slot in range(2):
+				var button:=Button.new()
+				button.text=str(slot+1)
+				button.disabled=int(sim.ranks.get(s["id"],0))<1 or sim.selected_skills[slot]==s["id"] or sim.selected_skills[1-slot]==s["id"]
+				button.pressed.connect(assign_talent.bind(s["id"],slot))
+				row.add_child(button)
+
+func learn_talent(id:String)->void:
+	sim.learn(id)
+	refresh_skills()
+
+func assign_talent(id:String,slot:int)->void:
+	sim.assign_skill(id,slot)
+	refresh_skills()
 
 func p3(at:Vector2,y:float=0)->Vector3:
 	return Vector3(at.x,y,at.y)
@@ -184,6 +232,9 @@ func rebuild_floor()->void:
 	world_root.add_child(wall_view)
 	var gate:=box(world_root,Vector3(1.5,0.12,1.5),Color("#a68145"))
 	gate.position=p3(Expedition.center(sim.plan["boss"]),0.04)
+	shrine_view=box(world_root,Vector3(0.8,1.1,0.8),Color("#7258a2"))
+	shrine_view.position=p3(sim.shrine_pos,0.55)
+	shrine_view.visible=sim.shrine_kind!="" and not sim.shrine_used
 	player.position=p3(sim.pos,0.65)
 	camera.position=player.position+camera_offset
 
@@ -250,7 +301,8 @@ func update_visuals()->void:
 		var visual:=lore_pool[i]
 		visual.visible=i<sim.lore_nodes.size() and not sim.lore_seen.has(sim.lore_nodes[i]["id"])
 		if visual.visible:visual.position=p3(sim.lore_nodes[i]["pos"],0.35)
-	var skill:Dictionary=sim.rules["skills"][sim.class_id]
+	shrine_view.visible=sim.shrine_kind!="" and not sim.shrine_used
+	var skill:Dictionary={"primary":sim.skill_def(true),"secondary":sim.skill_def(false)}
 	hud.text="%s • %s • niv. %d • %d or\nVie %d/%d | Mana %d/%d | Souffle %d\n%s (%.1fs) • %s (%.1fs) • %s"%[sim.floors[sim.floor_index-1]["name"],sim.class_id,sim.level,sim.gold,sim.hp,sim.max_hp,sim.mana,sim.max_mana,sim.stamina,skill["primary"]["name"],sim.primary_cd,skill["secondary"]["name"],sim.secondary_cd,sim.weapon_name]
 	status.text="%s\nSac %d | Fioles %d/%d | Gestes %d | %s\nZQSD/WASD • clic gauche : cible/déplacement • clic droit : sort • E : geste • Espace • F • Échap"%[sim.message,sim.inventory.size(),sim.potions[0],sim.potions[1],sim.skill_points,"Serment actif" if sim.vow else "Sans serment"]
 
@@ -262,6 +314,10 @@ func cursor()->Vector2:
 	return Vector2(p.x,p.z)
 
 func _physics_process(delta:float)->void:
+	if skills_panel.visible:
+		update_visuals()
+		if Input.is_action_just_pressed("pause"):skills_panel.hide()
+		return
 	var axis:=Vector2(Input.get_axis("move_left","move_right"),Input.get_axis("move_back","move_forward"))
 	var wish:=Movement.wish(camera.global_transform.basis,axis)
 	aim=cursor()

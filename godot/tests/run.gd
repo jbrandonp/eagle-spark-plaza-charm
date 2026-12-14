@@ -102,5 +102,22 @@ func _initialize() -> void:
 		var malformed:Dictionary=snapshot.duplicate(true)
 		malformed["floor"]=99
 		check(not restored.restore(malformed),"native invalid snapshot rejected")
+	var catalog:Dictionary=Expedition.Catalog.read_catalog()
+	check(catalog["skills"].size()==36 and catalog["affixes"].size()==17 and catalog["bases"].size()==17 and catalog["uniques"].size()==3,"native catalog counts")
+	var item_rng:=RandomNumberGenerator.new()
+	item_rng.seed=42
+	for i in range(1000):
+		var it:=Expedition.Catalog.make_item(catalog,item_rng,i%5,1+i%20)
+		check(Expedition.Catalog.valid_item(catalog,it),"native rolled item valid")
+	var build:=Expedition.new(campaign,balance,design,classes,floors,"ashen",42)
+	build.level=7;build.skill_points=6
+	check(build.learn("ashen_execute") and build.assign_skill("ashen_execute",0),"learn assign native skill")
+	check(not build.learn("lector_bolt"),"reject foreign skill")
+	check(build.learn("ashen_second_wind") and not build.learn("ashen_second_wind"),"passive rank capped")
+	build.shrine_kind="blood";build.shrine_pos=build.pos;build.hp=build.max_hp
+	check(build.use_shrine() and build.shrine_bonus==60 and not build.use_shrine(),"blood shrine once")
+	var snap:Dictionary=JSON.parse_string(JSON.stringify(build.snapshot()))
+	var loaded:=Expedition.new(campaign,balance,design,classes,floors,"ashen",42)
+	check(loaded.restore(snap) and loaded.selected_skills[0]=="ashen_execute" and loaded.shrine_used,"native talent and shrine persistence")
 	print("Godot foundation checks; failures: ", failures)
 	quit(1 if failures else 0)
