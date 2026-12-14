@@ -18,6 +18,7 @@ var fade:float=1
 var music_volume:float=0.65
 var sfx_volume:float=0.85
 var step_distance:float=0
+var duck_timer:float=0
 
 func ensure_bus(name:String,volume:float)->void:
 	var idx:int=AudioServer.get_bus_index(name)
@@ -37,6 +38,7 @@ func _ready()->void:
 		sfx_volume=clampf(float(cfg.get_value("audio","sfx_volume",0.85)),0,1)
 	ensure_bus("Music",music_volume)
 	ensure_bus("SFX",sfx_volume if sfx_enabled else 0.001)
+	install_dynamics()
 	for name in ["warning","hit","hurt","loot","dodge","death","descent","boss","step","cast","guard"]:
 		clips[name]=load("res://audio/"+name+".wav")
 	for i in range(6):
@@ -55,6 +57,15 @@ func _ready()->void:
 		tracks.append(player)
 		player.finished.connect(loop_track.bind(player))
 	if enabled:change_track("veyre")
+
+func install_dynamics()->void:
+	var master:int=AudioServer.get_bus_index("Master")
+	if AudioServer.get_bus_effect_count(master)==0:
+		var limiter:=AudioEffectHardLimiter.new();limiter.ceiling_db=-1.0;AudioServer.add_bus_effect(master,limiter)
+	var sfx:int=AudioServer.get_bus_index("SFX")
+	if AudioServer.get_bus_effect_count(sfx)==0:
+		var compressor:=AudioEffectCompressor.new();compressor.threshold=-16.0;compressor.ratio=3.0;compressor.attack_us=1000.0;compressor.release_ms=180.0
+		AudioServer.add_bus_effect(sfx,compressor)
 
 func loop_track(player:AudioStreamPlayer)->void:
 	if enabled and player==tracks[active_track]:player.play()
@@ -95,11 +106,12 @@ func change_track(name:String)->void:
 
 func _process(dt:float)->void:
 	if not enabled or tracks.size()<2:return
-	if fade<1:
-		fade=minf(1,fade+dt/1.5)
-		tracks[active_track].volume_db=-20+linear_to_db(maxf(0.001,fade))
-		tracks[1-active_track].volume_db=-20+linear_to_db(maxf(0.001,1-fade))
-		if fade>=1:tracks[1-active_track].stop()
+	duck_timer=maxf(0,duck_timer-dt)
+	var attenuation:float=6.0*clampf(duck_timer/0.35,0,1)
+	fade=minf(1,fade+dt/1.5)
+	tracks[active_track].volume_db=-14+linear_to_db(maxf(0.001,fade))-attenuation
+	tracks[1-active_track].volume_db=-14+linear_to_db(maxf(0.001,1-fade))-attenuation
+	if fade>=1 and tracks[1-active_track].playing:tracks[1-active_track].stop()
 
 func reset_state()->void:
 	previous.clear();previous_hp.clear();step_distance=0
@@ -114,6 +126,7 @@ func play(name:String)->void:
 
 func play_at(name:String,at:Vector2)->void:
 	if not sfx_enabled or not clips.has(name):return
+	if name=="warning":duck_timer=0.35
 	var player:=spatial[cursor3d%spatial.size()]
 	cursor3d+=1
 	player.stop();player.stream=clips[name];player.position=Vector3(at.x,0.8,at.y)
@@ -122,9 +135,9 @@ func play_at(name:String,at:Vector2)->void:
 
 func observe(sim:RefCounted)->void:
 	var current:Dictionary={"floor":sim.floor_index,"hp":sim.hp,"kills":sim.kills,"gold":sim.gold+sim.protected_gold,"drops":sim.inventory.size(),"warnings":sim.warnings.size(),"dodge":sim.dodge_timer,"deaths":sim.deaths,"boss":sim.boss_engaged,"pos":sim.pos,"primary":sim.primary_cd,"secondary":sim.secondary_cd}
-	var name:String=["veyre","crypts","ashworks","belfry","crypts","belfry","ashworks","belfry"][sim.floor_index-1]
+	var name:String=["veyre","crypts","ashworks","belfry","flooded","flooded","archive","archive"][sim.floor_index-1]
 	if sim.boss_engaged and not sim.objective_dead:
-		name="sacristan"
+		name="tide_warden" if sim.floor_index==6 else "hollow_regent" if sim.floor_index==8 else "sacristan"
 	change_track(name)
 	var now_hp:Dictionary={}
 	var hit_played:bool=false

@@ -1,0 +1,74 @@
+[
+  {
+    "name": "veyre",
+    "seconds": 24,
+    "sample_rate": 16000,
+    "channels": 1,
+    "peak_dbfs": -6.5,
+    "rms_dbfs": -17.72
+  },
+  {
+    "name": "crypts",
+    "seconds": 24,
+    "sample_rate": 16000,
+    "channels": 1,
+    "peak_dbfs": -5.91,
+    "rms_dbfs": -17.72
+  },
+  {
+    "name": "ashworks",
+    "seconds": 24,
+    "sample_rate": 16000,
+    "channels": 1,
+    "peak_dbfs": -6.38,
+    "rms_dbfs": -17.72
+  },
+  {
+    "name": "belfry",
+    "seconds": 24,
+    "sample_rate": 16000,
+    "channels": 1,
+    "peak_dbfs": -7.33,
+    "rms_dbfs": -17.72
+  },
+  {
+    "name": "sacristan",
+    "seconds": 24,
+    "sample_rate": 16000,
+    "channels": 1,
+    "peak_dbfs": -6.57,
+    "rms_dbfs": -17.72
+  },
+  {
+    "name": "flooded",
+    "seconds": 24,
+    "sample_rate": 16000,
+    "channels": 1,
+    "peak_dbfs": -6.25,
+    "rms_dbfs": -17.72
+  },
+  {
+    "name": "tide_warden",
+    "seconds": 24,
+    "sample_rate": 16000,
+    "channels": 1,
+    "peak_dbfs": -5.41,
+    "rms_dbfs": -17.72
+  },
+  {
+    "name": "archive",
+    "seconds": 24,
+    "sample_rate": 16000,
+    "channels": 1,
+    "peak_dbfs": -5.71,
+    "rms_dbfs": -17.72
+  },
+  {
+    "name": "hollow_regent",
+    "seconds": 24,
+    "sample_rate": 16000,
+    "channels": 1,
+    "peak_dbfs": -5.27,
+    "rms_dbfs": -17.72
+  }
+]

@@ -230,6 +230,12 @@ func refresh_bag()->void:
 	bag_button(shop,"Fiole vie",shop_potion.bind(0))
 	bag_button(shop,"Fiole mana",shop_potion.bind(1))
 	bag_button(shop,"Réinitialiser talents",respec)
+	var mix:=HBoxContainer.new();bag_list.add_child(mix)
+	for kind in ["Musique","Effets"]:
+		var label:=Label.new();label.text=kind;mix.add_child(label)
+		var slider:=HSlider.new();slider.min_value=0;slider.max_value=1;slider.step=0.05;slider.custom_minimum_size.x=125
+		slider.value=audio.music_volume if kind=="Musique" else audio.sfx_volume
+		slider.value_changed.connect(change_mix.bind(kind));mix.add_child(slider)
 	bag_label("Équipement — actifs : "+str(sim.gear["active"]))
 	for slot in sim.equipment:
 		var it:Dictionary=sim.equipment[slot]
@@ -255,6 +261,10 @@ func describe_item(it:Dictionary)->String:
 		var a:=Expedition.Catalog.by_id(sim.catalog["affixes"],roll["id"])
 		result+=" | %s +%d"%[a["name"],roll["value"]]
 	return result
+
+func change_mix(value:float,kind:String)->void:
+	if kind=="Musique":audio.set_mix(value,audio.sfx_volume)
+	else:audio.set_mix(audio.music_volume,value)
 
 func choose_path(id:String)->void:
 	sim.choose_specialization(id);refresh_bag()
