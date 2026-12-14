@@ -20,9 +20,15 @@ jobs:
           node-version: '24'
           cache: npm
       - run: npm ci
+      - run: node scripts/audit-muse.mjs source
       - run: npm run test:game
       - run: node scripts/build-muse.mjs
       - run: cd dist-muse && sha256sum -c SHA256SUMS.txt
+      - run: node scripts/audit-muse.mjs canvas
+      - uses: actions/upload-artifact@v4
+        with:
+          name: muse-source-and-canvas-audit
+          path: qa-artifacts/
       - uses: actions/upload-artifact@v4
         with:
           name: muse-canvas-single-file
@@ -106,6 +112,7 @@ jobs:
           test -s dist-muse-native/index.pck
           cp docs/distribution/GODOT-LICENSE.txt docs/distribution/GODOT-COPYRIGHT.txt dist-muse-native/
           (cd dist-muse-native && sha256sum index.* > SHA256SUMS.txt)
+          node scripts/audit-muse.mjs native
       - uses: actions/upload-artifact@v4
         with:
           name: muse-godot-full-campaign
@@ -125,7 +132,7 @@ jobs:
           path: qa-artifacts/
   publish-canvas-handoff:
     needs: [canvas-double-check, godot-web]
-    if: always() && needs.canvas-double-check.result == 'success' && github.ref == 'refs/heads/engineering/stabilization'
+    if: needs.canvas-double-check.result == 'success' && needs.godot-web.result == 'success' && github.ref == 'refs/heads/engineering/stabilization'
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -158,10 +165,13 @@ jobs:
           if [ -d "$RUNNER_TEMP/muse-ready/full" ]; then
             mkdir full
             cp -a "$RUNNER_TEMP/muse-ready/full/." full/
-            if find full -type f -size +95M | grep -q .; then rm -rf full; echo "Full package exceeds safe GitHub file limit; use artifact." >> README.md; fi
+            if find full -type f -size +95M | grep -q .; then echo "Full package exceeds safe GitHub file limit; retaining last verified delivery."; exit 1; fi
           fi
+          test -s full/index.wasm
+          (cd full && sha256sum -c SHA256SUMS.txt)
+          sha256sum -c SHA256SUMS.txt
           if [ -d full ]; then printf '\nVerified full package: full/index.html (serve the directory intact).\n' >> README.md; else printf '\nFull package not published for this commit; consult the Godot QA job.\n' >> README.md; fi
           git add index.html SHA256SUMS.txt README.md BUILD-COMMIT.txt
           if [ -d full ] || git ls-files full | grep -q .; then git add -A full; fi
-          git diff --cached --quiet || git commit -m "Verified Muse Canvas handoff from $GITHUB_SHA"
+          git diff --cached --quiet || git commit -m "Verified full and Canvas Muse handoff from $GITHUB_SHA"
           git push origin HEAD:refs/heads/distribution/muse-space
