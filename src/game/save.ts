@@ -12,7 +12,8 @@ const integer = (v: unknown, min = 0, max = Number.MAX_SAFE_INTEGER): v is numbe
 const text = (v: unknown): v is string => typeof v === "string"
 const own = (map: object, key: unknown): key is string => text(key) && Object.hasOwn(map, key)
 const oneOf = (v: unknown, values: readonly unknown[]) => values.includes(v)
-const point = (v: unknown) => record(v) && finite(v.x) && finite(v.z)
+const coordinate=(v:unknown):v is number=>finite(v)&&v>=0&&v<=MAP*2
+const point = (v: unknown) => record(v) && coordinate(v.x) && coordinate(v.z)
 const bool = (v: unknown) => typeof v === "boolean"
 const damageTypes = ["physical", "fire", "cold", "lightning", "poison", "shadow"]
 const numericFields = (v: Record<string, unknown>, keys: string[]) => keys.every(k => finite(v[k]))
@@ -51,7 +52,7 @@ function player(v: unknown,cls:ClassId): boolean {
   if (!record(v) || !Object.keys(v).every(k => playerKeys.includes(k)) || !numericFields(v, playerNumbers)) return false
   if (!integer(v.level, 1, 30) || !record(v.attrs) || !["str","dex","int","vit","nrg"].every(k=>integer((v.attrs as Record<string,unknown>)[k],1,1000))) return false
   if(!integer(v.xp,0,1000000000)||!integer(v.unspent,0,145)||!integer(v.skillPoints,0,29)||!["hp","mana","stamina"].every(k=>Number(v[k])>=0&&Number(v[k])<=100000)||Number(v.stamina)>100.001)return false
-  if(Math.abs(Number(v.x))>MAP*4||Math.abs(Number(v.z))>MAP*4)return false
+  if(!coordinate(v.x)||!coordinate(v.z))return false
   if (!record(v.ranks) || !Object.entries(v.ranks).every(([k,n]) => own(SKILL_MAP,k) && SKILL_MAP[k]!.classId===cls && integer(n,0,maxSkillRank(SKILL_MAP[k]!)) && (n===0||Number(v.level)>=skillUnlockLevel(SKILL_MAP[k]!)))) return false
   if (!record(v.bar) || !own(SKILL_MAP,v.bar.primary) || !own(SKILL_MAP,v.bar.secondary)) return false
   const ranks=v.ranks
@@ -66,7 +67,7 @@ function actor(v: unknown): boolean {
     oneOf(v.rank,["normal","elite","guardian","boss"]) && (v.affix === null || text(v.affix)) &&
     oneOf(v.dmgType,damageTypes) && oneOf(v.attack,["circle","line","projectile","boss"]) &&
     numericFields(v,["x","z","facing","hp","maxHp","radius","defense","armor","resist","move","aggroR","range","telegraph","recoverT","homeX","homeZ","leash","cd","recover","hurt","pathCd","bellT","spikeT","summonT","phaseSaid","mlvl"]) &&
-    Array.isArray(v.dmg) && v.dmg.length === 2 && v.dmg.every(finite) && Array.isArray(v.path) && v.path.length<=MAP*MAP && v.path.every(point) && Number(v.hp)>=0&&Number(v.hp)<=Number(v.maxHp)&&Number(v.maxHp)>0&&Number(v.maxHp)<=1000000&&Number(v.radius)>0&&Number(v.radius)<=5&&Number(v.move)>=0&&Number(v.move)<=100&&Math.abs(Number(v.x))<=MAP*4&&Math.abs(Number(v.z))<=MAP*4 &&
+    Array.isArray(v.dmg) && v.dmg.length === 2 && v.dmg.every(finite) && Array.isArray(v.path) && v.path.length<=MAP*MAP && v.path.every(point) && Number(v.hp)>=0&&Number(v.hp)<=Number(v.maxHp)&&Number(v.maxHp)>0&&Number(v.maxHp)<=1000000&&Number(v.radius)>0&&Number(v.radius)<=5&&Number(v.move)>=0&&Number(v.move)<=100&&coordinate(v.x)&&coordinate(v.z)&&coordinate(v.homeX)&&coordinate(v.homeZ) &&
     bool(v.aggro) && bool(v.dead) && bool(v.summoned)
 }
 function floor(v: unknown): boolean {
@@ -75,12 +76,12 @@ function floor(v: unknown): boolean {
   if (!Array.isArray(v.actors) || v.actors.length>256 || !v.actors.every(actor) || new Set(v.actors.map(a=>a.id)).size!==v.actors.length || !Array.isArray(v.actorStatuses) || v.actorStatuses.length !== v.actors.length ||
     !v.actorStatuses.every(s=>Array.isArray(s) && s.length<=64 && s.every(status))) return false
   return Array.isArray(v.drops) && v.drops.length<=1000 && v.drops.every(d=>record(d) && point(d) && text(d.id) && item(d.item) && integer(d.gold)) &&
-    (v.stairs === undefined || point(v.stairs)) && (v.gate === undefined || point(v.gate)) && (v.arena === undefined || v.arena === null || (record(v.arena) && numericFields(v.arena,["x","z","w","h"]))) &&
+    (v.stairs === undefined || point(v.stairs)) && (v.gate === undefined || point(v.gate)) && (v.arena === undefined || v.arena === null || (record(v.arena) && coordinate(v.arena.x)&&coordinate(v.arena.z)&&finite(v.arena.w)&&finite(v.arena.h)&&v.arena.w>0&&v.arena.h>0&&v.arena.x+v.arena.w<=MAP*2&&v.arena.z+v.arena.h<=MAP*2)) &&
     Array.isArray(v.chests) && v.chests.length<=32 && v.chests.every(c=>record(c) && point(c) && bool(c.opened) && oneOf(c.kind,["treasure","boss"])) &&
-    Array.isArray(v.traps) && v.traps.length<=MAP*MAP && v.traps.every(t=>record(t) && numericFields(t,["tx","tz","cd","t"])) &&
+    Array.isArray(v.traps) && v.traps.length<=MAP*MAP && v.traps.every(t=>record(t) && integer(t.tx,0,MAP-1)&&integer(t.tz,0,MAP-1)&&numericFields(t,["cd","t"])) &&
     (v.shrine === null || (record(v.shrine) && point(v.shrine) && text(v.shrine.id) && bool(v.shrine.used))) &&
-    (v.cracked === null || (record(v.cracked) && numericFields(v.cracked,["tx","tz","hp"]))) &&
-    (v.secret === null || point(v.secret)) && bool(v.objectiveDead) && bool(v.locked) && integer(v.entryGold)
+    (v.cracked === null || (record(v.cracked) && integer(v.cracked.tx,0,MAP-1)&&integer(v.cracked.tz,0,MAP-1)&&integer(v.cracked.hp,0,3))) &&
+    (v.secret === null || point(v.secret)) && bool(v.objectiveDead) && bool(v.locked) && (!v.locked||record(v.arena)) && integer(v.entryGold)
 }
 function distinctItems(v:Record<string,unknown>):boolean{
   const p=v.player as {equip:Record<string,Item|null>;inv:(Item|null)[];stash:(Item|null)[]}

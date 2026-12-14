@@ -8,7 +8,7 @@ permissions:
   contents: read
 concurrency:
   group: muse-space-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 jobs:
   canvas-build:
     runs-on: ubuntu-latest
@@ -198,6 +198,8 @@ jobs:
       contents: write
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: actions/download-artifact@v4
         with:
           name: muse-canvas-single-file
@@ -218,23 +220,44 @@ jobs:
           printf '%s\n' "$GITHUB_SHA" > "$RUNNER_TEMP/muse-ready/BUILD-COMMIT.txt"
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git fetch origin main
-          if [ "$(git rev-parse FETCH_HEAD)" != "$GITHUB_SHA" ]; then
-            echo "Source main changed; refusing stale delivery."
-            exit 1
-          fi
-          git switch -C main FETCH_HEAD
           test -s "$RUNNER_TEMP/muse-ready/full/index.wasm"
           (cd "$RUNNER_TEMP/muse-ready" && sha256sum -c SHA256SUMS.txt)
           (cd "$RUNNER_TEMP/muse-ready/full" && sha256sum -c SHA256SUMS.txt)
           (cd "$RUNNER_TEMP/muse-ready/space" && sha256sum -c SHA256SUMS.txt)
           if find "$RUNNER_TEMP/muse-ready" -type f -size +95M | grep -q .; then exit 1; fi
           printf '\nVerified full package: full/index.html (serve the directory intact).\n' >> "$RUNNER_TEMP/muse-ready/README.md"
-          rm -rf muse-ready
-          mkdir muse-ready
-          cp -a "$RUNNER_TEMP/muse-ready/." muse-ready/
-          git add -A muse-ready
-          if ! git diff --cached --quiet; then
+          # Work on the current main tree, preserving newer source edits.
+          # Never publish an older tested build over a newer verified delivery.
+          for attempt in 1 2 3; do
+            git fetch origin main
+            git merge-base --is-ancestor "$GITHUB_SHA" FETCH_HEAD || {
+              echo "Tested source is not an ancestor of main; refusing delivery."
+              exit 1
+            }
+            git switch -C main FETCH_HEAD
+            if test -f muse-ready/BUILD-COMMIT.txt; then
+              published="$(tr -d '[:space:]' < muse-ready/BUILD-COMMIT.txt)"
+              if ! [[ "$published" =~ ^[0-9a-f]{40}$ ]]; then
+                echo "Invalid existing build provenance."
+                exit 1
+              fi
+              if git merge-base --is-ancestor "$GITHUB_SHA" "$published"; then
+                echo "An equal or newer verified delivery is already present."
+                exit 0
+              fi
+              git merge-base --is-ancestor "$published" "$GITHUB_SHA" || {
+                echo "Published build provenance is unrelated; refusing overwrite."
+                exit 1
+              }
+            fi
+            rm -rf muse-ready
+            mkdir muse-ready
+            cp -a "$RUNNER_TEMP/muse-ready/." muse-ready/
+            git add -A muse-ready
+            git diff --cached --quiet && exit 0
             git commit -m "Verified Muse delivery from $GITHUB_SHA"
-            git push origin HEAD:refs/heads/main
-          fi
+            if git push origin HEAD:refs/heads/main; then exit 0; fi
+            echo "Concurrent main update; retrying against latest source."
+          done
+          echo "Unable to publish without overwriting concurrent changes."
+          exit 1

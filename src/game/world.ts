@@ -782,8 +782,24 @@ function slide(w: World, x: number, z: number, dx: number, dz: number, r: number
   return {x,z}
 }
 
-type RouteCache = { tiles: Uint8Array; goal: string; path: {x:number;z:number}[]; refresh: number }
+type RouteCache = { tiles: Uint8Array; goal: string; locked: boolean; path: {x:number;z:number}[]; refresh: number }
 const playerRoutes = new WeakMap<World, RouteCache>()
+// A* uses the same arena limits as collision.
+export function routeTiles(w:World):Uint8Array{
+  if(!w.locked||!w.arena)return w.tiles
+  const ar=w.arena,tiles=w.tiles.slice()
+  for(let tz=0;tz<w.mapH;tz++)for(let tx=0;tx<w.mapW;tx++){
+    const c=center(tx,tz)
+    if(c.x<ar.x||c.x>ar.x+ar.w||c.z<ar.z||c.z>ar.z+ar.h)tiles[tz*w.mapW+tx]=0
+  }
+  return tiles
+}
+function safeLootPoint(w:World,x:number,z:number,origin:{x:number;z:number}):{x:number;z:number}{
+  if(!blocked(w,x,z,.38))return {x,z}
+  const t=tileAt(origin.x,origin.z),c=center(t.tx,t.tz)
+  if(!blocked(w,c.x,c.z,.38))return c
+  return {x:origin.x,z:origin.z}
+}
 // Tile visibility alone is not enough for a circular actor at a corner.
 function clearWalkLine(w:World,x:number,z:number,tx:number,tz:number,r=.38):boolean{
   const distance=Math.hypot(tx-x,tz-z),steps=Math.max(1,Math.ceil(distance/.35))
@@ -796,11 +812,11 @@ function navigate(w: World, x: number, z: number, speed: number, dt: number) {
   let waypoint={x,z},cached=playerRoutes.get(w)
   const direct=Math.hypot(x-p.x,z-p.z)<=12&&lineOfSight(w.tiles,w.mapW,w.mapH,from,to)&&clearWalkLine(w,p.x,p.z,x,z)
   if(!direct){
-    if(!cached||cached.tiles!==w.tiles||cached.goal!==goal||w.time>=cached.refresh){
-      const path=astar(w.tiles,w.mapW,w.mapH,from,to).map(t=>center(t.tx,t.tz))
+    if(!cached||cached.tiles!==w.tiles||cached.goal!==goal||cached.locked!==w.locked||w.time>=cached.refresh){
+      const path=astar(routeTiles(w),w.mapW,w.mapH,from,to).map(t=>center(t.tx,t.tz))
       // Recenter inside the current tile before taking a turn around a corner.
       if(path[0]&&!clearWalkLine(w,p.x,p.z,path[0].x,path[0].z))path.unshift(center(from.tx,from.tz))
-      cached={tiles:w.tiles,goal,path,refresh:w.time+.35};playerRoutes.set(w,cached)
+      cached={tiles:w.tiles,goal,locked:w.locked,path,refresh:w.time+.35};playerRoutes.set(w,cached)
     }
     while(cached.path[0]&&Math.hypot(cached.path[0].x-p.x,cached.path[0].z-p.z)<.12)cached.path.shift()
     if(cached.path[0])waypoint=cached.path[0]
@@ -901,14 +917,14 @@ function killActor(w: World, a: Actor) {
     const rarity = milestone && (rolled === "normal" || rolled === "magic") ? "rare" : rolled
     const preferred = milestone ? [CLASSES[w.classId].weapon] : undefined
     const item = rollItem(lootRng, a.mlvl, rarity, null, preferred)
-    w.drops.push({ id: item.iid, x: a.x + (i - 1) * 0.3, z: a.z + 0.2, item, gold: 0 })
+    w.drops.push({ id: item.iid, ...safeLootPoint(w,a.x+(i-1)*.3,a.z+.2,a), item, gold: 0 })
   }
   if (lootRng.chance(a.rank === "elite" || a.rank === "guardian" ? 0.35 : 0.12)) {
     const pot = rollItem(lootRng, 1, "normal")
     pot.baseId = lootRng.chance(0.5) ? "potion_hp" : "potion_mana"
     pot.rarity = "normal"
     pot.affixes = []
-    w.drops.push({ id: pot.iid, x: a.x, z: a.z + 0.4, item: pot, gold: 0 })
+    w.drops.push({ id: pot.iid, ...safeLootPoint(w,a.x,a.z+.4,a), item: pot, gold: 0 })
   }
   if (a.affix === "molten") {
     w.packets.push({
@@ -1484,6 +1500,7 @@ export function interact(w: World) {
     claimContract(w)
     w.cleared[w.floorIndex] = true
     enterTown(w)
+    return
   }
   const inscription=w.loreNodes.find(l=>near(l.x,l.z,1.4)&&!w.loreSeen.includes(l.id))
   if(inscription&&LORE_MAP[inscription.id]){w.loreSeen.push(inscription.id);w.currentLore=inscription.id;w.overlay="lore";return}
@@ -1557,7 +1574,7 @@ function openChest(w: World, chest: { opened: boolean; kind: "treasure" | "boss"
     return
   }
   const item = rollItem(w.rng, ilvl, rollRarity(w.rng, "guardian", mf))
-  w.drops.push({ id: item.iid, x: chest.x, z: chest.z + 0.3, item, gold: 15 })
+  w.drops.push({ id: item.iid, ...safeLootPoint(w,chest.x,chest.z+.3,chest), item, gold: 15 })
   say(w, "Un coffre de côté. Pas un miracle, une chance.")
 }
 
@@ -2135,7 +2152,7 @@ export function step(w: World, dt: number) {
     if (click.button === 2) requestSkill(w, "primary")
     else {
       const foe = nearestEnemy(w, w.aimX, w.aimZ)
-      const drop = w.drops.find((dr) => Math.hypot(dr.x - w.aimX, dr.z - w.aimZ) < 0.8)
+      const drop = w.drops.find((dr) => canTakeDrop(w,dr)&&Math.hypot(dr.x - w.aimX, dr.z - w.aimZ) < 0.8)
       if (foe && Math.hypot(foe.x - w.aimX, foe.z - w.aimZ) < 1.2) {
         w.targetId = foe.id
         w.targetDropId = null
@@ -2207,9 +2224,9 @@ export function step(w: World, dt: number) {
     const dx = w.dest.x - p.x
     const dz = w.dest.z - p.z
     const m = Math.hypot(dx, dz)
-    if (m < 0.2) {
-      const drop = w.drops.find(d => d.id === w.targetDropId)
-      if (drop) takeDrop(w, drop)
+    const drop = w.drops.find(d => d.id === w.targetDropId)
+    if (m < 0.2 || (drop && m < 1.1 && lineOfSight(w.tiles,w.mapW,w.mapH,tileAt(p.x,p.z),tileAt(drop.x,drop.z)))) {
+      if (drop && canTakeDrop(w,drop)) takeDrop(w, drop)
       w.targetDropId = null
       w.dest = null
     }
@@ -2222,7 +2239,7 @@ export function step(w: World, dt: number) {
       p.z = mv.z
       p.facing = faceToward(p.facing, mx, mz, dt)
       // Compare against the previous position, not the already updated player.
-      if (Math.hypot(mx, mz) < 0.0001 && m > 0.4) { w.dest = null; w.targetDropId = null }
+      if (Math.hypot(mx, mz) < 0.0001 && m > 0.4) { playerRoutes.delete(w);w.dest = null; w.targetDropId = null }
     }
   }
   p.speed = dt > 0 ? Math.hypot(mx, mz) / dt : 0

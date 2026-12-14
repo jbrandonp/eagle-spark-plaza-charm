@@ -58,13 +58,13 @@ function build(w){
  }
 }
 function nearest(w,points){
- const a=P.tileAt(w.player.x,w.player.z)
+ const a=P.tileAt(w.player.x,w.player.z),tiles=W.routeTiles(w)
  let best=null,dist=Infinity
  for(const p of points){
   const b=P.tileAt(p.x,p.z)
   const d=distance(w.player,p)
-  if(d>=dist)continue
-  const path=P.astar(w.tiles,w.mapW,w.mapH,a,b)
+  if(d*.1>=dist)continue
+  const path=P.astar(tiles,w.mapW,w.mapH,a,b)
   if(!path.length&&(a.tx!==b.tx||a.tz!==b.tz))continue
   const cost=path.length*2+d*.1
   if(cost<dist){dist=cost;best=p}
@@ -95,9 +95,9 @@ function danger(w){
 function castable(w,id,target){
  const s=D.SKILL_MAP[id],p=w.player
  if(!s||s.passive||p.swing||p.mana<s.mana||p.stamina<s.stamina+(buildIndex>=0?25:12)||(p.cds[id]??0)>0||w.dodgeRecovery>0)return false
- if(s.delivery==="self"){if(s.consumePotion)return p.hp<W.derive(w).maxHp*.6&&p.potions.includes("hp");if(s.stealth)return p.hp<W.derive(w).maxHp*.55&&p.stealth<=0;return !!target&&distance(p,target)<4}
+ if(s.delivery==="self"){if(s.consumePotion)return p.hp<W.derive(w).maxHp*.6&&p.potions.includes("hp");if(s.stealth)return p.hp<W.derive(w).maxHp*.55&&p.stealth<=0&&distance(p,target)<3;return !!target&&distance(p,target)<4}
  if(!target||!visible(w,target))return false
- const reach=s.delivery==="projectile"?Math.min(8,s.speed*s.lifetime):s.delivery==="nova"?s.radius:s.range
+ const reach=s.delivery==="projectile"?Math.min(s.range||8,s.speed*s.lifetime):s.delivery==="nova"?s.radius:s.range
  return distance(p,target)<=reach
 }
 function attempt(cls,seed){
@@ -114,7 +114,7 @@ function attempt(cls,seed){
   }
   if(w.mode==="dead"){if(w.metrics.deaths>=8){reason="death limit";break}W.restartFloor(w);enemy=null;destination=null}
   if(w.overlay==="descent"){W.descend(w);continue}
-  if(w.overlay==="shrine"){W.shrineChoice(w,true);if(w.shrine&&!w.shrine.used){if(destination)ignored.add(destination);destination=null}continue}
+  if(w.overlay==="shrine"){W.shrineChoice(w,true);if(w.shrine&&!w.shrine.used){if(destination)ignored.add(destination);destination=null}W.step(w,dt);continue}
   if(w.overlay!=="none"){if(w.overlay==="level"||w.overlay==="char")build(w);w.overlay="none"}
   if(w.floorIndex!==lastFloor||w.challengeTier!==lastTier){lastFloor=w.floorIndex;lastTier=w.challengeTier;floorTicks=0;enemy=null;destination=null;lootTarget=null;lootTicks=0;ignored.clear();build(w)}
   maxFloor=Math.max(maxFloor,w.floorIndex)
@@ -134,10 +134,11 @@ function attempt(cls,seed){
   if(w.player.hp<d.maxHp*.55){const i=w.player.potions.indexOf("hp");if(i>=0)W.usePotion(w,i)}
   if(w.player.mana<d.maxMana*.3){const i=w.player.potions.indexOf("mana");if(i>=0)W.usePotion(w,i)}
   const threat=danger(w)
-  if(threat&&p.stamina>=25&&w.dodgeRecovery<=0){w.joyX=(threat.x-threat.z)/Math.SQRT2;w.joyY=-(threat.x+threat.z)/Math.SQRT2;w.edge.add("Space");W.step(w,dt);w.joyX=0;w.joyY=0;continue}
+  if(threat&&p.stamina>=25&&w.dodgeRecovery<=0&&(!p.swing||p.swing.hit||p.hp<d.maxHp*.45)){w.joyX=(threat.x-threat.z)/Math.SQRT2;w.joyY=-(threat.x+threat.z)/Math.SQRT2;w.edge.add("Space");W.step(w,dt);w.joyX=0;w.joyY=0;continue}
   if(w.town){if(distance(p,w.townGate)<1.6)W.interact(w);else if(ticks%12===0||!w.dest)click(w,w.townGate);W.step(w,dt);continue}
   if(ticks%12===0||!enemy||enemy.dead){
-   enemy=nearest(w,w.actors.filter(a=>!a.dead&&(!w.objectiveDead||distance(p,a)<4)))
+   const boss=w.locked?w.actors.find(a=>!a.dead&&a.rank==="boss"):null
+   enemy=boss??nearest(w,w.actors.filter(a=>!a.dead&&(!w.objectiveDead||distance(p,a)<4)))
    if(w.locked&&enemy&&w.arena&&!(enemy.x>w.arena.x&&enemy.z>w.arena.z&&enemy.x<w.arena.x+w.arena.w&&enemy.z<w.arena.z+w.arena.h))enemy=w.actors.find(a=>!a.dead&&a.rank==="boss")??null
   }
   if(enemy&&!enemy.dead){

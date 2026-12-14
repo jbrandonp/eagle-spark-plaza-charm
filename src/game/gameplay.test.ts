@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import test from "node:test"
-import { createWorld, enterFloor, restartFloor, toSave, applySave, step, interact, transferGold, resetSkills, requestSkill } from "./world"
+import { createWorld, enterFloor, restartFloor, toSave, applySave, step, interact, transferGold, resetSkills, requestSkill, clickAt, routeTiles } from "./world"
 import { makeStarter } from "./loot"
 import { generateValidated, buildFallback } from "./dungeon"
 import { astar } from "./path"
@@ -131,4 +131,23 @@ test("completed stairs remain usable when a shrine overlaps the exit",()=>{
 test("legacy large finite facing does not lock the simulation",()=>{
  const w=createWorld("ashen",12);w.player.facing=1e100;w.keys.add("KeyD")
  step(w,1/60);assert.ok(Math.abs(w.player.facing)<=Math.PI)
+})
+
+test("clicking collectible loot uses interaction reach instead of requiring its exact wall-adjacent point",()=>{
+ const w=createWorld("ashen",12,true);enterFloor(w,1);w.actors=[];w.traps=[]
+ w.mapW=7;w.mapH=7;w.tiles=new Uint8Array(49);w.revealed=new Uint8Array(49)
+ for(const [x,z] of [[1,1],[2,1],[3,1]])w.tiles[z*7+x]=1
+ w.player.x=3;w.player.z=3;w.drops=[{id:"edge",x:4.7,z:2.1,item:null,gold:17}]
+ const gold=w.gold;w.aimX=4.7;w.aimZ=2.1;clickAt(w,0)
+ for(let i=0;i<180;i++)step(w,1/60)
+ assert.equal(w.gold,gold+17);assert.equal(w.drops.length,0)
+})
+test("arena path uses an interior detour rather than crossing its sealed boundary",()=>{
+ const w=createWorld("ashen",12,true);enterFloor(w,1);w.actors=[];w.traps=[]
+ w.mapW=9;w.mapH=9;w.tiles=new Uint8Array(81);w.revealed=new Uint8Array(81)
+ for(const [x,z] of [[2,2],[3,2],[4,2],[5,2],[6,2],[2,3],[6,3],[2,4],[6,4],[2,5],[3,5],[4,5],[5,5],[6,5],[2,1],[3,1],[4,1],[5,1],[6,1]])w.tiles[z*9+x]=1
+ w.arena={x:4,z:4,w:10,h:8};w.locked=true;w.player.x=5;w.player.z=7;w.dest={x:13,z:7}
+ assert.equal(routeTiles(w)[11],0);assert.equal(w.tiles[11],1)
+ for(let i=0;i<1200;i++)step(w,1/60)
+ assert.ok(Math.hypot(w.player.x-13,w.player.z-7)<.3,JSON.stringify([w.player.x,w.player.z]))
 })
