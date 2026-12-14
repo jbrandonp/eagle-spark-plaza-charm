@@ -2,6 +2,7 @@ extends SceneTree
 const Combat = preload("res://scripts/sim/combat.gd")
 const Movement = preload("res://scripts/sim/movement.gd")
 const Design = preload("res://scripts/sim/design.gd")
+const Arena = preload("res://scripts/sim/arena.gd")
 var failures: int = 0
 
 func check(condition: bool, label: String) -> void:
@@ -44,5 +45,18 @@ func _initialize() -> void:
 		var boosted_weights := Design.rarity_weights("boss",150,design)
 		check(boosted_weights[4] > base_weights[4], "MF raises boss legendary probability")
 		check(Design.rarity_weights("guardian",150,design)[4] == 0.0, "guardian legendary restriction")
+	var config: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/arena.json"))
+	var classes: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/classes.json"))
+	var arena := Arena.new(config,balance,design,classes,"ashen",42)
+	arena.enemy_pos = Vector2(1,0)
+	arena.tick(1.0/60,Vector2.ZERO,false,false)
+	check(arena.windup > 0, "enemy announces attack")
+	var health: float = arena.hp
+	arena.tick(0.1,Vector2.ZERO,false,false)
+	check(arena.hp == health, "warning does no immediate damage")
+	arena.tick(0.3,Vector2.ZERO,false,false)
+	check(arena.hp < health, "standing in warning takes damage")
+	arena.tick(1.0/60,Vector2(1,0),false,true)
+	check(arena.stamina < 100 and arena.immunity > 0, "dodge costs stamina and grants immunity")
 	print("Godot foundation checks; failures: ", failures)
 	quit(1 if failures else 0)

@@ -4,7 +4,7 @@
   autoload scaffolds authored. Godot 4.4.1 headless import and startup passed
   in GitHub Actions run 49186207291. Visual and manual input acceptance pending.
 - Session 1: pure combat, critical hit and XP formulas + fixtures authored.
-  The headless fixture runner passed in that same run; enemy telegraph scene pending.
+  The headless fixture runner passed in that same run; combat laboratory authored with an announced melee strike, dodge and basic damage through the pure resolver. New runtime validation pending.
 - Sessions 2–6: not ported. Reuse tested algorithms and data from src/game.
 - Session A: not started; art stays behind the gameplay gate.
 

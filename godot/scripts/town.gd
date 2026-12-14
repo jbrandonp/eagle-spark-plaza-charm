@@ -50,7 +50,7 @@ func _ready() -> void:
 	var ui := CanvasLayer.new()
 	add_child(ui)
 	var label := Label.new()
-	label.text = "Veyre — prototype 3D | ZQSD / WASD / flèches"
+	label.text = "Veyre — prototype 3D | ZQSD / WASD / flèches | F : laboratoire de combat"
 	label.position = Vector2(24, 24)
 	ui.add_child(label)
 
@@ -70,6 +70,9 @@ func _add_box(body: CollisionObject3D, size: Vector3, color: Color) -> void:
 	body.add_child(collider)
 
 func _physics_process(delta: float) -> void:
+	if Input.is_action_just_pressed("interact"):
+		get_tree().change_scene_to_file("res://scenes/combat_lab.tscn")
+		return
 	var axis := Vector2(Input.get_axis("move_left", "move_right"), Input.get_axis("move_back", "move_forward"))
 	var direction: Vector3 = Movement.wish(camera.global_transform.basis, axis)
 	player.velocity = direction * speed
