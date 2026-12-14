@@ -16,3 +16,7 @@ Forward Plus is required by the production spec. The autoloads are scaffolds.
 No generated meshes, plugins or external assets are required. Next gate: verify
 the actual editor import and headless tests, then add a single enemy with a
 telegraph and damage through the pure resolver.
+
+## Laboratories
+
+From the town, F opens the one-enemy combat laboratory; G opens native dungeon exploration. The exploration laboratory uses deterministic 48×48 grids, distinct floor parameters and click-to-move A*. F near the red objective marker changes floor; Escape returns to town. These are separate development scenes, not the finished native campaign. See STATUS.md for acceptance evidence.

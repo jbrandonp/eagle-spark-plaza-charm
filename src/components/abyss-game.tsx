@@ -102,11 +102,13 @@ export function AbyssGame() {
   const [klass, setKlass] = useState<ClassId>("ashen")
   const [seedText, setSeedText] = useState("1")
   const [hasSave, setHasSave] = useState(false)
+  const [ready,setReady]=useState(false)
   const [, bump] = useState(0)
   const joy = useRef({ x: 0, y: 0, id: -1 })
 
   useEffect(() => {
     setHasSave(!!readSave())
+    setReady(true)
     const qa = new URLSearchParams(window.location.search).get("qa")
     if (qa) start("ashen", 1)
     // start() sets state; intentional one-shot
@@ -244,7 +246,7 @@ export function AbyssGame() {
   const d = world ? derive(world) : null
 
   return (
-    <main className="relative h-dvh w-full overflow-hidden bg-bg text-fg">
+    <main data-game-ready={ready?"true":"false"} className="relative h-dvh w-full overflow-hidden bg-bg text-fg">
       <canvas
         ref={canvasRef}
         className="absolute inset-0 h-full w-full touch-none" aria-label="Vue du donjon de Veyre"
@@ -288,6 +290,7 @@ export function AbyssGame() {
                   <button
                     key={id}
                     className={`btn text-left ${on ? "btn-blood" : ""}`}
+                    disabled={!ready}
                     onClick={() => setKlass(id)}
                   >
                     <span className="font-display block text-2xl">{c.name}</span>
@@ -310,7 +313,7 @@ export function AbyssGame() {
               </button>
             </label>
             <div className="flex flex-wrap gap-3">
-              <button className="btn btn-blood" onClick={begin}>
+              <button className="btn btn-blood" disabled={!ready} onClick={begin}>
                 Descendre
               </button>
               <button

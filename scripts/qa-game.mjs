@@ -13,23 +13,26 @@ async function saved(page){return page.evaluate(()=>JSON.parse(localStorage.getI
 try{
  for(const [name,viewport,mobile] of [["desktop",{width:1280,height:800},false],["mobile",{width:390,height:844},true]]){
   const page=await browser.newPage({viewport,isMobile:mobile,hasTouch:mobile})
-  page.on("pageerror",e=>errors.push(name+": "+e.message))
+  page.on("pageerror",e=>{errors.push(name+": "+e.message);console.error("PAGE ERROR",name,e.message)})
+  page.on("console",m=>{if(m.type()==="error")console.error("BROWSER CONSOLE",name,m.text())})
+  page.on("requestfailed",req=>{if(req.url().startsWith(url))console.error("REQUEST FAILED",req.url(),req.failure()?.errorText)})
   await page.goto(url,{waitUntil:"domcontentloaded"})
   await page.getByRole("heading",{name:"Ombres de l’Abîme"}).waitFor()
+  await page.locator("main[data-game-ready=true]").waitFor({timeout:60000})
   await page.screenshot({path:out+"/"+name+"-title.png"})
   await page.getByRole("button",{name:/^Liseuse/}).click()
   await page.getByRole("button",{name:"Descendre",exact:true}).click()
-  await page.waitForFunction(()=>!!window.__controlsTest)
+  await page.waitForFunction(()=>!!window.__controlsTest,undefined,{timeout:15000})
   await page.getByRole("button",{name:"Pause",exact:true}).waitFor()
   await page.screenshot({path:out+"/"+name+"-town.png"})
   if(!mobile){
    await page.keyboard.press("F5")
    await page.waitForFunction(()=>!!localStorage.getItem("sota-save-v1"))
    const before=await saved(page);assert.equal(before.run.classId,"lector")
-   await page.keyboard.down("KeyD")
+   await page.keyboard.down("d")
    await page.waitForFunction(()=>window.__controlsTest?.getSpeed()>0.5)
    await page.waitForTimeout(300)
-   await page.keyboard.up("KeyD")
+   await page.keyboard.up("d")
    await page.keyboard.press("F5")
    const after=await saved(page)
    assert.ok(Math.hypot(after.run.player.x-before.run.player.x,after.run.player.z-before.run.player.z)>0.3)
@@ -52,4 +55,4 @@ try{
  }
  assert.deepEqual(errors,[],"no unhandled browser errors")
  console.log("Browser QA passed: desktop/mobile entry, movement, save recovery, inventory and settings")
-}finally{await browser.close()}
+}catch(e){for(const context of browser.contexts())for(const page of context.pages()){try{await page.screenshot({path:out+"/failure.png"});console.error("FAILURE BODY",(await page.locator("body").innerText()).slice(0,2000))}catch{}}throw e}finally{await browser.close()}
