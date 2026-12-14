@@ -51,7 +51,7 @@ try{
   await button(page,context,paused.buttons.transfer,mobile)
   await page.waitForFunction(()=>window.__sotaNative.transfer_open&&window.__sotaNative.transfer_length>100)
   await page.screenshot({path:out+"/"+name+"-transfer.png"})
-  await page.keyboard.press("Escape")
+  if(mobile){const modal=await pos(page);assert.equal(modal.transfer_close.length,2);await button(page,context,modal.transfer_close,true)}else await page.keyboard.press("Escape")
   await page.waitForFunction(()=>!window.__sotaNative.transfer_open)
   if(!(await pos(page)).paused){await button(page,context,(await pos(page)).buttons.pause,mobile);await page.waitForFunction(()=>window.__sotaNative.paused)}
   await button(page,context,(await pos(page)).buttons.title,mobile)
@@ -67,4 +67,4 @@ try{
  }
  writeFileSync(out+"/report.json",JSON.stringify({passed:true,rows,note:"Software-rendered browser; not physical devices or Muse."},null,2))
  console.log("MUSE_NATIVE_QA_OK",rows.length)
-}finally{await browser.close()}
+}catch(e){for(const context of browser.contexts())for(const page of context.pages()){try{console.error("Native failure diagnostic",JSON.stringify(await pos(page)));await page.screenshot({path:out+"/failure.png"})}catch{}}throw e}finally{await browser.close()}

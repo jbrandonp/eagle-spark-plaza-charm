@@ -1,0 +1,33 @@
+name: Canvas action-only campaign acceptance
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['src/game/**','scripts/compile-game.mjs','scripts/playtest-canvas.mjs','.github/workflows/canvas-playthrough.yml']
+permissions:
+  contents: read
+jobs:
+  campaign:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      matrix:
+        class: [ashen, lector, nightwire, vigile]
+        seed: [12, 99]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: |
+          node scripts/prepare-muse-deps.mjs
+          npm ci --prefix .muse-build-deps --ignore-scripts
+          ln -s .muse-build-deps/node_modules node_modules
+      - name: Record actual campaign outcome (initial baseline)
+        run: node scripts/playtest-canvas.mjs --class=${{ matrix.class }} --seed=${{ matrix.seed }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: canvas-playtest-${{ matrix.class }}-${{ matrix.seed }}
+          path: qa-artifacts/canvas-playtests.json

@@ -34,7 +34,7 @@ const WebHost=preload("res://scripts/web_host.gd")
 var touch_controls:Node2D
 var web_qa_clock:float=0.0
 var web_qa_buttons:Dictionary={}
-var transfer:AcceptDialog
+var transfer:CanvasLayer
 var pause_panel:PanelContainer
 var paused_run:bool=false
 var was_hidden:bool=false
@@ -301,7 +301,7 @@ func menu_action(action:String)->void:
 	match action:
 		"pause":set_run_paused(not paused_run)
 		"resume":set_run_paused(false)
-		"transfer":open_transfer()
+		"transfer":call_deferred("open_transfer")
 		"title":
 			if sim.outcome!="dead" and not save_run():return
 			get_tree().change_scene_to_file("res://scenes/town.tscn")
@@ -716,7 +716,7 @@ func _physics_process(delta:float)->void:
 			web_qa_clock=0.0
 			var controls:Dictionary={}
 			for key in web_qa_buttons:controls[key]=WebHost.normalized_center(web_qa_buttons[key])
-			WebHost.qa_report({"scene":"expedition","class":sim.class_id,"floor":sim.floor_index,"position":[sim.pos.x,sim.pos.y],"stamina":sim.stamina,"primary_cd":sim.primary_cd,"dodges":sim.run_dodges,"message":sim.message,"paused":paused_run,"seconds":sim.seconds,"transfer_open":is_instance_valid(transfer),"transfer_length":transfer.editor.text.length() if is_instance_valid(transfer) and is_instance_valid(transfer.editor) else 0,"persistent":WebHost.persistent_storage(),"buttons":controls,"touch":touch_controls.qa_positions() if touch_controls!=null else {}})
+			WebHost.qa_report({"scene":"expedition","class":sim.class_id,"floor":sim.floor_index,"position":[sim.pos.x,sim.pos.y],"stamina":sim.stamina,"primary_cd":sim.primary_cd,"dodges":sim.run_dodges,"message":sim.message,"paused":paused_run,"seconds":sim.seconds,"transfer_open":is_instance_valid(transfer),"transfer_length":transfer.editor.text.length() if is_instance_valid(transfer) and is_instance_valid(transfer.editor) else 0,"transfer_close":WebHost.normalized_center(transfer.close_button) if is_instance_valid(transfer) and is_instance_valid(transfer.close_button) else [],"persistent":WebHost.persistent_storage(),"buttons":controls,"touch":touch_controls.qa_positions() if touch_controls!=null else {}})
 	if benchmark_driver!=null:
 		benchmark_driver.step(sim,delta)
 		if visual_floor!=sim.floor_index:rebuild_floor()

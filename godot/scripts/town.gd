@@ -13,7 +13,7 @@ var seed_field:LineEdit
 var slots:OptionButton
 var resume_button:Button
 var overwrite:ConfirmationDialog
-var transfer:AcceptDialog
+var transfer:CanvasLayer
 var menu_panel:PanelContainer
 var class_buttons:Dictionary={}
 var new_button:Button
@@ -88,7 +88,7 @@ func _ready() -> void:
 	var new_game:=Button.new();new_game.text="Nouvelle expédition";new_game.pressed.connect(new_run);menu.add_child(new_game);new_button=new_game
 	resume_button=Button.new();resume_button.text="Reprendre la sauvegarde";resume_button.disabled=SaveManager.read_slot().is_empty();resume_button.pressed.connect(resume_run);menu.add_child(resume_button)
 	overwrite=ConfirmationDialog.new();overwrite.title="Remplacer cette expédition ?";overwrite.dialog_text="La nouvelle partie remplacera l’emplacement sélectionné lors de sa sauvegarde.";overwrite.confirmed.connect(confirm_new_run);ui.add_child(overwrite)
-	var transfer_button:=Button.new();transfer_button.text="Importer / exporter une sauvegarde";transfer_button.pressed.connect(open_transfer);menu.add_child(transfer_button)
+	var transfer_button:=Button.new();transfer_button.text="Importer / exporter une sauvegarde";transfer_button.pressed.connect(func():call_deferred("open_transfer"));menu.add_child(transfer_button)
 	var controls:=Label.new();controls.text="ZQSD / WASD • N : départ • F9 : reprise\nMobile : commandes tactiles en expédition" if WebHost.is_web() else "ZQSD / WASD • N : départ • F9 : reprise\nF/G : laboratoires de développement";menu.add_child(controls)
 	if WebHost.is_web():
 		var notice:=Label.new();notice.text="Mode paysage recommandé. Exporte ta sauvegarde avant de changer d’appareil.";notice.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;notice.custom_minimum_size.x=420;menu.add_child(notice)

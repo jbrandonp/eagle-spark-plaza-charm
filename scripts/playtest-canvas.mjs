@@ -1,0 +1,144 @@
+import {compileGame} from "./compile-game.mjs"
+import {createRequire} from "node:module"
+import {join} from "node:path"
+import {mkdirSync,writeFileSync} from "node:fs"
+const {dir,dispose}=compileGame()
+const require=createRequire(join(dir,"package.json"))
+const W=require("./world.js"),D=require("./data.js"),P=require("./path.js"),R=require("./rpg.js"),S=require("./save.js")
+const args=Object.fromEntries(process.argv.slice(2).filter(s=>s.startsWith("--")).map(s=>{const [key,value]=s.slice(2).split("=");return [key,value??true]}))
+const goal=Number(args.tier??0),seeds=args.seed?[Number(args.seed)]:[12,99],classes=args.class?[args.class]:Object.keys(D.CLASSES)
+if(!Number.isInteger(goal)||goal<0||goal>20||classes.some(c=>!D.CLASSES[c])||seeds.some(s=>!Number.isSafeInteger(s)||s<1)){dispose();throw Error("Invalid playtest options")}
+const dt=1/30,maxTicks=Number(args.ticks??(90000+goal*35000))
+if(!Number.isInteger(maxTicks)||maxTicks<1||maxTicks>1000000){dispose();throw Error("Invalid tick budget")}
+const distance=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z)
+const visible=(w,a)=>P.lineOfSight(w.tiles,w.mapW,w.mapH,P.tileAt(w.player.x,w.player.z),P.tileAt(a.x,a.z))
+const aim=(w,p)=>{w.aimX=p.x;w.aimZ=p.z}
+const click=(w,p)=>{aim(w,p);W.clickAt(w,0)}
+const score=(w,d)=>d.maxHp*.45+d.armor*.55+d.maxMana*.14+d.ar*.12+(d.dmin+d.dmax)*d.aps*1.6+d.thorns*3+d.crit*20+Object.values(d.flat).reduce((a,b)=>a+b,0)*2+Object.values(d.res).reduce((a,b)=>a+b,0)*25+d.move*5+d.uniques.length*7
+function build(w){
+ const p=w.player
+ while(p.unspent>0){const phase=p.unspent%5;W.spendAttr(w,phase<2?"vit":phase===2?"dex":w.classId==="lector"?"int":"str")}
+ const primary=D.CLASSES[w.classId].primary,secondary=D.CLASSES[w.classId].secondary
+ while(p.skillPoints>0){let prior=p.skillPoints;for(const id of [primary,secondary,...D.SKILLS.filter(s=>s.classId===w.classId).map(s=>s.id)]){W.spendSkill(w,id);if(p.skillPoints<prior)break}if(p.skillPoints===prior)break}
+ for(let i=0;i<p.inv.length;i++){
+  const item=p.inv[i];if(!item)continue;const base=D.BASE_MAP[item.baseId];if(!base)continue
+  const slot=base.slot==="ring"&&p.equip.ring&&!p.equip.ring2?"ring2":base.slot
+  const before=W.derive(w),after=W.derive({...w,player:{...p,equip:{...p.equip,[slot]:item}}})
+  if(after.activeSlots.includes(slot)&&score(w,after)>score(w,before)+.01&&(slot!=="weapon"||[primary,secondary].every(id=>!D.SKILL_MAP[id].tags.length||D.SKILL_MAP[id].tags.some(t=>after.tags.includes(t)))))W.equipItem(w,"inv",i)
+ }
+ if(w.town){
+  for(let i=0;i<p.inv.length;i++)if(p.inv[i]&&p.inv[i].rarity!=="legendary")W.sellItem(w,i)
+  if(!w.specialization){const spec=require("./muse-content.js").NATIVE_CRAFT.specializations.find(s=>s.classId===w.classId&&s.tree===D.SKILL_MAP[primary].tree);if(spec)R.chooseSpecialization(w,spec.id)}
+  W.healTown(w);if(p.potions.includes(null))W.buyPotion(w,"hp");if(p.potions.includes(null))W.buyPotion(w,"mana")
+ }
+}
+function nearest(w,points){
+ const a=P.tileAt(w.player.x,w.player.z)
+ let best=null,dist=Infinity
+ for(const p of points){
+  const b=P.tileAt(p.x,p.z)
+  const d=distance(w.player,p)
+  if(d>=dist)continue
+  const path=P.astar(w.tiles,w.mapW,w.mapH,a,b)
+  if(!path.length&&(a.tx!==b.tx||a.tz!==b.tz))continue
+  const cost=path.length*2+d*.1
+  if(cost<dist){dist=cost;best=p}
+ }
+ return best
+}
+function danger(w){
+ const p=w.player
+ for(const packet of w.packets){
+  if(packet.applied||packet.delay-packet.t>.20)continue
+  const dx=p.x-packet.x,dz=p.z-packet.z
+  const radial=packet.shape==="circle"||packet.shape==="tile"
+  const forward=dx*packet.dirx+dz*packet.dirz
+  const lateral=dx*packet.dirz-dz*packet.dirx
+  if(radial?Math.hypot(dx,dz)>packet.radius+.25:forward<0||forward>packet.length+.3||Math.abs(lateral)>packet.width+.3)continue
+  const normal=radial?{x:dx,z:dz}:{x:packet.dirz,z:-packet.dirx}
+  if(!radial&&lateral<0){normal.x=-normal.x;normal.z=-normal.z}
+  const angle=Math.atan2(normal.z,normal.x)
+  for(const a of [angle,angle+Math.PI/2,angle-Math.PI/2,angle+Math.PI]){
+   const x=Math.cos(a),z=Math.sin(a)
+   const at=P.tileAt(p.x+x*1.5,p.z+z*1.5)
+   if(!P.walkable(w.tiles,w.mapW,w.mapH,at.tx,at.tz))continue
+   return {x,z}
+  }
+ }
+ return null
+}
+function castable(w,id,target){
+ const s=D.SKILL_MAP[id],p=w.player
+ if(!s||s.passive||p.swing||p.mana<s.mana||p.stamina<s.stamina+12||(p.cds[id]??0)>0||w.dodgeRecovery>0)return false
+ if(s.delivery==="self")return !!target&&distance(p,target)<4
+ if(!target||!visible(w,target))return false
+ const reach=s.delivery==="projectile"?Math.min(8,s.speed*s.lifetime):s.delivery==="nova"?s.radius:s.range
+ return distance(p,target)<=reach
+}
+function attempt(cls,seed){
+ let w=W.createWorld(cls,seed,true)
+ let ticks=0,maxFloor=0,lastFloor=-1,lastTier=-1,enemy=null,destination=null,reason="budget",floorTicks=0,stuck=0,lastPosition={x:w.player.x,z:w.player.z},minHp=1,saveRounds=0
+ const tierResults=[],floors=new Set(),began=performance.now()
+ let lastSaveFloor=-1,lastSaveTier=-1
+ for(;ticks<maxTicks;ticks++){
+  if(w.mode==="win"){
+   if(w.challengeTier>0)tierResults.push({tier:w.highestChallenge,deaths:w.metrics.deaths,seconds:w.metrics.activeSeconds})
+   if(w.highestChallenge>=goal){reason="win";break}
+   if(!W.startChallenge(w)){reason="challenge unavailable";break}
+  }
+  if(w.mode==="dead"){if(w.metrics.deaths>=8){reason="death limit";break}W.restartFloor(w);enemy=null;destination=null}
+  if(w.overlay==="descent"){W.descend(w);continue}
+  if(w.overlay==="shrine"){W.shrineChoice(w,true);continue}
+  if(w.overlay!=="none"){if(w.overlay==="level"||w.overlay==="char")build(w);w.overlay="none"}
+  if(w.floorIndex!==lastFloor||w.challengeTier!==lastTier){lastFloor=w.floorIndex;lastTier=w.challengeTier;floorTicks=0;enemy=null;destination=null;build(w)}
+  maxFloor=Math.max(maxFloor,w.floorIndex)
+  if(w.floorIndex>0){floors.add(w.challengeTier+":"+w.floorIndex);floorTicks++}
+  if(floorTicks>18000){reason="floor timeout";break}
+  if(ticks%15===0){
+   if(w.floorIndex!==lastSaveFloor||w.challengeTier!==lastSaveTier){
+    const snapshot=S.decodeSave(S.encodeSave(W.toSave(w)))
+    if(!snapshot)throw Error("Real playthrough save rejected")
+    // Load only at a natural floor-entry checkpoint; never inject combat state.
+    w=W.applySave(snapshot);lastSaveFloor=w.floorIndex;lastSaveTier=w.challengeTier;saveRounds++;enemy=null;destination=null
+   }
+   build(w)
+  }
+  const p=w.player,d=W.derive(w)
+  minHp=Math.min(minHp,p.hp/d.maxHp)
+  if(w.player.hp<d.maxHp*.55){const i=w.player.potions.indexOf("hp");if(i>=0)W.usePotion(w,i)}
+  if(w.player.mana<d.maxMana*.3){const i=w.player.potions.indexOf("mana");if(i>=0)W.usePotion(w,i)}
+  const threat=danger(w)
+  if(threat&&p.stamina>=25&&w.dodgeRecovery<=0){w.joyX=(threat.x-threat.z)/Math.SQRT2;w.joyY=-(threat.x+threat.z)/Math.SQRT2;w.edge.add("Space");W.step(w,dt);w.joyX=0;w.joyY=0;continue}
+  if(w.town){if(distance(p,w.townGate)<1.6)W.interact(w);else if(ticks%12===0||!w.dest)click(w,w.townGate);W.step(w,dt);continue}
+  if(ticks%12===0||!enemy||enemy.dead){
+   enemy=nearest(w,w.actors.filter(a=>!a.dead&&(!w.objectiveDead||distance(p,a)<4)))
+   if(w.locked&&enemy&&w.arena&&!(enemy.x>w.arena.x&&enemy.z>w.arena.z&&enemy.x<w.arena.x+w.arena.w&&enemy.z<w.arena.z+w.arena.h))enemy=w.actors.find(a=>!a.dead&&a.rank==="boss")??null
+  }
+  if(enemy&&!enemy.dead){
+   aim(w,enemy)
+   const id=p.bar.primary,id2=p.bar.secondary
+   if(castable(w,id,enemy))W.requestSkill(w,"primary")
+   else if(castable(w,id2,enemy))W.requestSkill(w,"secondary")
+   if(ticks%10===0||w.targetId!==enemy.id)W.clickAt(w,0)
+  }else{
+   if(ticks%12===0||!destination){
+    const drops=w.drops.filter(dr=>dr.gold>0||dr.item&&(dr.item.baseId.startsWith("potion")?p.potions.includes(null):p.inv.includes(null)))
+    const targets=[...drops,...w.chests.filter(c=>!c.opened)]
+    destination=nearest(w,targets)??w.stairs
+   }
+   if(distance(p,destination)<1.2){W.interact(w);destination=null}
+   else if(ticks%10===0||!w.dest)click(w,destination)
+  }
+  W.step(w,dt)
+  if(ticks%30===0){const now={x:p.x,z:p.z};if(distance(now,lastPosition)<.1)stuck++;else stuck=0;lastPosition=now;if(stuck>30){enemy=null;destination=null;stuck=0}}
+ }
+ return {class:cls,seed,goal,outcome:reason,floor:w.floorIndex,maxFloor,highestTier:w.highestChallenge,level:w.player.level,kills:w.metrics.kills,deaths:w.metrics.deaths,dodges:w.metrics.dodges,seconds:w.metrics.activeSeconds,cpuSeconds:(performance.now()-began)/1000,minHpRatio:minHp,saveRounds,floorsVisited:floors.size,tierResults,position:[w.player.x,w.player.z],lastLog:w.log,remaining:w.actors.filter(a=>!a.dead).map(a=>({id:a.id,hp:a.hp})).slice(0,12),ticks}
+}
+try{
+ const rows=[]
+ for(const cls of classes)for(const seed of seeds){const row=attempt(cls,seed);rows.push(row);console.log("CANVAS_PLAYTEST",JSON.stringify(row))}
+ const summary={schema:1,attempts:rows.length,wins:rows.filter(r=>r.outcome==="win").length,goal,rows,note:"Action APIs and ordinary input commands only; bot observes simulation state, no equipment, health, enemy or progression injection. Not human acceptance."}
+ mkdirSync("qa-artifacts",{recursive:true});writeFileSync("qa-artifacts/canvas-playtests.json",JSON.stringify(summary,null,2))
+ console.log("CANVAS_MATRIX",JSON.stringify({attempts:summary.attempts,wins:summary.wins,goal}))
+ if(args.strict&&summary.wins!==summary.attempts)process.exitCode=1
+}finally{dispose()}
