@@ -17,6 +17,8 @@ var enemy_pool:Array[Node3D]=[]
 var line_warning:BoxMesh
 var circle_warning:CylinderMesh
 var previous_player:=Vector3.ZERO
+var visual_enemy_hp:Dictionary={}
+var visual_player_hp:float=-1
 var visual_dt:float=0.016
 var warning_pool:Array[MeshInstance3D]=[]
 var shot_pool:Array[MeshInstance3D]=[]
@@ -337,6 +339,7 @@ func p3(at:Vector2,y:float=0)->Vector3:
 
 func rebuild_floor()->void:
 	vfx.reset()
+	visual_enemy_hp.clear();visual_player_hp=-1
 	visual_floor=sim.floor_index
 	if is_instance_valid(world_root):
 		remove_child(world_root)
@@ -400,6 +403,8 @@ func update_visuals()->void:
 	player.position=p3(sim.pos,0)
 	player.configure(sim.class_id)
 	player.rotation.y=atan2(-sim.facing.x,-sim.facing.y)
+	if visual_player_hp>=0 and sim.hp<visual_player_hp-0.5:player.react_to_hit()
+	visual_player_hp=sim.hp
 	player.animate(visual_dt,player.position.distance_to(previous_player)>0.015,clampf(sim.windup*3.0,0.0,1.0),sim.dodge_timer>0.15)
 	previous_player=player.position
 	for i in range(enemy_pool.size()):
@@ -414,6 +419,9 @@ func update_visuals()->void:
 		visual.position=next_position
 		visual.rotation.y=atan2(-float(e["facing"].x),-float(e["facing"].y))
 		visual.scale=Vector3.ONE*(1.7 if e["rank"]=="boss" else 1.15 if e["rank"]=="guardian" else 1.0)
+		var eid:int=e["id"]
+		if visual_enemy_hp.has(eid) and float(e["hp"])<float(visual_enemy_hp[eid])-0.5:visual.react_to_hit()
+		visual_enemy_hp[eid]=float(e["hp"])
 		visual.animate(visual_dt,moving,clampf(float(e["recover"])*2,0,1))
 		if Vector2(e["pos"]).distance_to(sim.pos)<7.5:
 			var label:=enemy_labels[i]
@@ -445,7 +453,12 @@ func update_visuals()->void:
 	for i in range(shot_pool.size()):
 		var visual:=shot_pool[i]
 		visual.visible=i<sim.projectiles.size()
-		if visual.visible:visual.position=p3(sim.projectiles[i]["pos"],0.55)
+		if visual.visible:
+			var shot:Dictionary=sim.projectiles[i]
+			visual.position=p3(shot["pos"],0.55)
+			visual.scale=Vector3(0.75,0.75,1.7)
+			visual.rotation.y=atan2(float(shot["direction"].x),float(shot["direction"].y))
+			tint(visual,damage_color(str(shot["type"])) if bool(shot["friendly"]) else Color("#e3584b"))
 	for i in range(zone_pool.size()):
 		var visual:=zone_pool[i]
 		visual.visible=i<sim.zones.size()
@@ -453,6 +466,7 @@ func update_visuals()->void:
 			var zone:Dictionary=sim.zones[i]
 			visual.position=p3(zone["pos"],0.02)
 			visual.scale=Vector3(float(zone["radius"]),1,float(zone["radius"]))
+			tint(visual,damage_color(str(zone["type"])).darkened(0.35))
 	for i in range(drop_pool.size()):
 		var visual:=drop_pool[i]
 		visual.visible=i<sim.drops.size()
@@ -470,6 +484,9 @@ func update_visuals()->void:
 	var skill:Dictionary={"primary":sim.skill_def(true),"secondary":sim.skill_def(false)}
 	hud.text="%s • %s • niv. %d • %d or\nVie %d/%d | Mana %d/%d | Souffle %d\n%s (%.1fs) • %s (%.1fs) • %s"%[sim.floors[sim.floor_index-1]["name"],sim.class_id,sim.level,sim.gold,sim.hp,sim.max_hp,sim.mana,sim.max_mana,sim.stamina,skill["primary"]["name"],sim.primary_cd,skill["secondary"]["name"],sim.secondary_cd,sim.weapon_name]
 	status.text="%s\nSac %d | Fioles %d/%d | Gestes %d | %s\nZQSD/WASD • clic gauche : cible/déplacement • clic droit : sort • E : geste • Espace • F • Échap"%[sim.message,sim.inventory.size(),sim.potions[0],sim.potions[1],sim.skill_points,"Serment actif" if sim.vow else "Sans serment"]
+
+func damage_color(kind:String)->Color:
+	return Color({"physical":"#d6cbb2","fire":"#f09a46","cold":"#80c9f0","poison":"#83b75a","shadow":"#ad83e2","arcane":"#e7d4ff"}.get(kind,"#c7c0b9"))
 
 func cursor()->Vector2:
 	var origin:=camera.project_ray_origin(get_viewport().get_mouse_position())

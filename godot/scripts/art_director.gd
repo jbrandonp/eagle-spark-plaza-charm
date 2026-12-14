@@ -46,5 +46,9 @@ static func room_detail(parent:Node3D,center:Vector3,radius:int,kind:String,colo
 			parent.add_child(light);light.position=at+Vector3(0,1.5,0)
 	if kind=="shrine":
 		block(parent,center+Vector3(0,0.1,0),Vector3(2.4,0.2,2.4),trim)
+		for i in range(8):
+			var angle:float=i*TAU/8.0
+			var marker:=block(parent,center+Vector3(cos(angle)*1.0,0.23,sin(angle)*1.0),Vector3(0.11,0.09,0.32),mat)
+			marker.rotation.y=-angle
 	if kind=="treasure":
 		for s in [-1,1]:block(parent,center+Vector3(s*1.1,0.07,0),Vector3(0.18,0.14,1.7),trim)

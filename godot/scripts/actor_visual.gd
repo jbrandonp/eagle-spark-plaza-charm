@@ -11,6 +11,17 @@ var right_arm:Node3D
 var left_arm:Node3D
 var left_leg:Node3D
 var right_leg:Node3D
+var head_pivot:Node3D
+var left_elbow:Node3D
+var right_elbow:Node3D
+var left_knee:Node3D
+var right_knee:Node3D
+var left_hand:Node3D
+var right_hand:Node3D
+var left_foot:Node3D
+var right_foot:Node3D
+var mantle:Node3D
+var recoil:float=0
 var phase:float=0
 var previous:=Vector3.ZERO
 var initialized:bool=false
@@ -43,17 +54,18 @@ func block(parent:Node3D,at:Vector3,size:Vector3,color:Color,metal:float=0.0)->M
 
 func tapered(parent:Node3D,at:Vector3,top:float,bottom:float,height:float,color:Color,metal:float=0.0)->MeshInstance3D:
 	var s:=CylinderMesh.new()
-	s.top_radius=top;s.bottom_radius=bottom;s.height=height;s.radial_segments=7
+	s.top_radius=top;s.bottom_radius=bottom;s.height=height;s.radial_segments=12
 	return mesh(parent,s,at,color,metal)
 
 func orb(parent:Node3D,at:Vector3,radius:float,color:Color)->MeshInstance3D:
 	var s:=SphereMesh.new()
-	s.radius=radius;s.height=radius*2;s.radial_segments=8;s.rings=4
+	s.radius=radius;s.height=radius*2;s.radial_segments=12;s.rings=6
 	return mesh(parent,s,at,color)
 
 func configure(kind:String)->void:
 	if role==kind:return
 	role=kind
+	phase=0;recoil=0
 	driven.clear();rig=null;skinned=null
 	for child in get_children():
 		remove_child(child);child.queue_free()
@@ -97,36 +109,70 @@ func configure(kind:String)->void:
 		block(body,Vector3(0,1.02,-0.23),Vector3(0.42,0.24,0.10),iron,0.6)
 		block(body,Vector3(0,0.55,0),Vector3(0.58,0.10,0.46),bronze,0.65)
 		if robed:tapered(body,Vector3(0,0.36,0),0.24,0.43,0.65,cloth)
-	orb(body,Vector3(0,1.29,0),0.22,skin)
-	if robed:tapered(body,Vector3(0,1.39,0.035),0.08,0.27,0.38,cloth)
-	else:tapered(body,Vector3(0,1.43,0),0.17,0.24,0.15,iron,0.6)
-	for sign_value in [-1,1]:
-		block(body,Vector3(sign_value*0.085,1.29,-0.19),Vector3(0.06,0.045,0.025),Color("#e2af6f") if skeletal else Color("#211d24"))
+	head_pivot=pivot(body,Vector3(0,1.22,0))
+	orb(head_pivot,Vector3(0,0.07,0),0.22,skin)
+	if robed:tapered(head_pivot,Vector3(0,0.17,0.035),0.08,0.27,0.38,cloth)
+	else:
+		tapered(head_pivot,Vector3(0,0.21,0),0.17,0.24,0.15,iron,0.6)
+		block(head_pivot,Vector3(0,0.04,-0.2),Vector3(0.055,0.23,0.07),bronze,0.65)
+	for side in [-1,1]:
+		block(head_pivot,Vector3(side*0.085,0.07,-0.19),Vector3(0.06,0.045,0.025),Color("#e2af6f") if skeletal else Color("#211d24"))
+		if not skeletal and not robed:block(head_pivot,Vector3(side*0.16,0.03,-0.10),Vector3(0.075,0.16,0.18),iron,0.6)
 	left_arm=pivot(body,Vector3(-0.34,1.03,0))
 	right_arm=pivot(body,Vector3(0.34,1.03,0))
+	left_elbow=pivot(left_arm,Vector3(0,-0.25,0))
+	right_elbow=pivot(right_arm,Vector3(0,-0.25,0))
+	left_hand=pivot(left_elbow,Vector3(0,-0.22,0))
+	right_hand=pivot(right_elbow,Vector3(0,-0.22,0))
 	for arm in [left_arm,right_arm]:
 		orb(arm,Vector3.ZERO,0.16,iron if not robed else cloth)
-		block(arm,Vector3(0,-0.23,0),Vector3(0.16,0.37,0.16),bone if skeletal else cloth)
-		block(arm,Vector3(0,-0.40,0),Vector3(0.18,0.16,0.18),iron,0.35)
+		tapered(arm,Vector3(0,-0.13,0),0.09,0.075,0.23,bone if skeletal else cloth)
+		if not robed:
+			tapered(arm,Vector3(0,-0.04,0),0.18,0.12,0.11,iron,0.6)
+			block(arm,Vector3(0,-0.08,-0.12),Vector3(0.16,0.06,0.055),bronze,0.6)
+	for elbow in [left_elbow,right_elbow]:
+		orb(elbow,Vector3.ZERO,0.075,bone if skeletal else cloth)
+		tapered(elbow,Vector3(0,-0.11,0),0.09,0.07,0.22,iron if not robed else cloth,0.35 if not robed else 0.0)
+		tapered(elbow,Vector3(0,-0.18,0),0.085,0.09,0.045,bronze,0.5)
+	for hand in [left_hand,right_hand]:orb(hand,Vector3.ZERO,0.07,skin if skeletal else iron)
 	left_leg=pivot(body,Vector3(-0.15,0.48,0));right_leg=pivot(body,Vector3(0.15,0.48,0))
-	for leg in [left_leg,right_leg]:
-		block(leg,Vector3(0,-0.20,0),Vector3(0.15,0.38,0.16),bone if skeletal else cloth)
-		block(leg,Vector3(0,-0.43,-0.07),Vector3(0.20,0.15,0.3),iron)
+	left_knee=pivot(left_leg,Vector3(0,-0.23,0));right_knee=pivot(right_leg,Vector3(0,-0.23,0))
+	left_foot=pivot(left_knee,Vector3(0,-0.20,0));right_foot=pivot(right_knee,Vector3(0,-0.20,0))
+	for leg in [left_leg,right_leg]:tapered(leg,Vector3(0,-0.12,0),0.10,0.075,0.24,bone if skeletal else cloth)
+	for knee in [left_knee,right_knee]:
+		orb(knee,Vector3(0,0,-0.045),0.08,iron)
+		tapered(knee,Vector3(0,-0.11,0),0.085,0.075,0.21,iron if not robed else cloth,0.3)
+	for foot in [left_foot,right_foot]:block(foot,Vector3(0,-0.015,-0.065),Vector3(0.18,0.10,0.28),iron)
+	mantle=pivot(body,Vector3(0,1.05,0.22))
+	if robed or role=="ashen":
+		var cape:=PrismMesh.new();cape.size=Vector3(0.52,0.73,0.12)
+		var flap:=mesh(mantle,cape,Vector3(0,-0.38,0.07),cloth.darkened(0.22))
+		flap.rotation.z=PI
+		for side in [-1,1]:block(mantle,Vector3(side*0.18,-0.35,0.10),Vector3(0.035,0.56,0.025),bronze,0.2)
 	if role in ["lector","ash_cultist","brine_oracle"]:
-		tapered(right_arm,Vector3(0,-0.27,-0.22),0.035,0.035,1.25,bronze,0.3)
-		orb(right_arm,Vector3(0,0.35,-0.22),0.12,Color("#78a4ad"))
+		tapered(right_hand,Vector3(0,0.05,-0.22),0.035,0.035,1.25,bronze,0.3)
+		orb(right_hand,Vector3(0,0.69,-0.22),0.12,Color("#78a4ad"))
+		for j in range(4):
+			var angle:float=j*TAU/4
+			tapered(right_hand,Vector3(cos(angle)*0.12,0.65,sin(angle)*0.12-0.22),0.0,0.035,0.22,bronze,0.65)
 	elif role in ["ashen","grave_brute","tide_warden"]:
-		block(right_arm,Vector3(0,-0.52,-0.18),Vector3(0.08,0.77,0.08),Color("#544031"))
-		block(right_arm,Vector3(0,-0.85,-0.18),Vector3(0.36,0.22,0.16),iron,0.8)
-		block(left_arm,Vector3(0,-0.24,-0.15),Vector3(0.28,0.32,0.08),bronze,0.65)
+		tapered(right_hand,Vector3(0,-0.10,-0.16),0.048,0.048,0.76,Color("#544031"))
+		var blade:=PrismMesh.new();blade.size=Vector3(0.46,0.31,0.14)
+		var edge:=mesh(right_hand,blade,Vector3(0.11,-0.40,-0.16),iron,0.8);edge.rotation.z=PI/2
+		block(right_hand,Vector3(-0.04,-0.38,-0.16),Vector3(0.15,0.2,0.18),bronze,0.7)
+		var shield:=CylinderMesh.new();shield.top_radius=0.25;shield.bottom_radius=0.25;shield.height=0.075;shield.radial_segments=10
+		var disc:=mesh(left_elbow,shield,Vector3(0,-0.10,-0.15),iron,0.65);disc.rotation.x=PI/2
+		orb(left_elbow,Vector3(0,-0.10,-0.20),0.07,bronze)
 	elif role in ["mournful_sacristan","hollow_regent"]:
-		tapered(right_arm,Vector3(0,-0.55,-0.15),0.11,0.26,0.4,bronze,0.8)
-		for j in range(5):
-			var angle:float=j*TAU/5.0
-			tapered(body,Vector3(cos(angle)*0.20,1.59,sin(angle)*0.20),0.0,0.055,0.32,bronze,0.8)
+		tapered(right_hand,Vector3(0,-0.13,-0.15),0.11,0.26,0.4,bronze,0.8)
+		for j in range(7):
+			var angle:float=j*TAU/7.0
+			tapered(head_pivot,Vector3(cos(angle)*0.20,0.37,sin(angle)*0.20),0.0,0.045,0.32,bronze,0.8)
 	else:
-		block(right_arm,Vector3(0,-0.55,-0.15),Vector3(0.065,0.53,0.11),iron,0.8)
-		block(left_arm,Vector3(0,-0.46,-0.1),Vector3(0.09,0.18,0.1),bronze,0.5)
+		var blade:=PrismMesh.new();blade.size=Vector3(0.11,0.50,0.07)
+		var dagger:=mesh(right_hand,blade,Vector3(0,-0.23,-0.15),iron,0.8);dagger.rotation.z=PI
+		block(right_hand,Vector3(0,-0.02,-0.15),Vector3(0.16,0.045,0.08),bronze,0.6)
+		block(left_hand,Vector3(0,-0.02,-0.1),Vector3(0.09,0.18,0.1),bronze,0.5)
 	for sign_value in [-1,1]:
 		block(body,Vector3(sign_value*0.17,0.97,-0.29),Vector3(0.035,0.34,0.035),bronze,0.6)
 		for j in range(3):orb(body,Vector3(sign_value*0.21,0.72+j*0.12,-0.29),0.025,bronze)
@@ -145,11 +191,21 @@ func animate(dt:float,moving:bool,attack:float,dodging:bool=false)->void:
 		return
 	var stride:float=sin(phase)*(0.55 if moving else 0.035)
 	var blend:float=1.0-exp(-dt*18.0)
+	recoil=maxf(0.0,recoil-dt*3.5)
 	left_leg.rotation.x=lerpf(left_leg.rotation.x,stride,blend);right_leg.rotation.x=lerpf(right_leg.rotation.x,-stride,blend)
 	left_arm.rotation.x=lerpf(left_arm.rotation.x,-stride*0.6,blend)
 	right_arm.rotation.x=lerpf(right_arm.rotation.x,stride*0.6-attack*1.8,blend)
 	body.position.y=absf(sin(phase))*0.045 if moving else sin(phase)*0.014
-	body.rotation.x=-0.26 if dodging else -0.07 if moving else 0.0
+	left_knee.rotation.x=lerpf(left_knee.rotation.x,maxf(0,-stride)*0.9,blend)
+	right_knee.rotation.x=lerpf(right_knee.rotation.x,maxf(0,stride)*0.9,blend)
+	left_foot.rotation.x=lerpf(left_foot.rotation.x,-left_knee.rotation.x*0.45,blend)
+	right_foot.rotation.x=lerpf(right_foot.rotation.x,-right_knee.rotation.x*0.45,blend)
+	left_elbow.rotation.x=lerpf(left_elbow.rotation.x,-0.25-attack*0.55,blend)
+	right_elbow.rotation.x=lerpf(right_elbow.rotation.x,-0.4-attack*0.8,blend)
+	head_pivot.rotation.x=lerpf(head_pivot.rotation.x,0.12*attack-recoil*0.22,blend)
+	mantle.rotation.x=lerpf(mantle.rotation.x,0.13+0.12*sin(phase) if moving else 0.025*sin(phase),blend*0.5)
+	body.rotation.x=lerpf(body.rotation.x,-0.26 if dodging else -0.07 if moving else recoil*0.18,blend)
+	body.rotation.y=lerpf(body.rotation.y,attack*0.25,blend)
 
 	sync_pose()
 
@@ -179,7 +235,7 @@ func gather_meshes(parent:Node3D,relative:Transform3D,bone:int,groups:Dictionary
 				if bone>0 and child.material_override.metallic<0.2 and role!="crypt_bat":
 					var distance:float=vertex.distance_to(rig.get_bone_global_rest(bone).origin)
 					blend=clampf(1.0-distance/0.18,0,1)*0.35
-				tool.set_bones(PackedInt32Array([bone,0,0,0]))
+				tool.set_bones(PackedInt32Array([bone,maxi(0,rig.get_bone_parent(bone)),0,0]))
 				tool.set_weights(PackedFloat32Array([1.0-blend,blend,0,0]))
 				tool.add_vertex(vertex)
 
@@ -187,11 +243,12 @@ func bake_rig()->void:
 	rig=Skeleton3D.new();rig.name="Rig";add_child(rig)
 	driven.append(body)
 	driven.append(left_arm);driven.append(right_arm)
-	if role!="crypt_bat":driven.append(left_leg);driven.append(right_leg)
-	var names:Array=["body","left_arm","right_arm","left_leg","right_leg"]
+	if role!="crypt_bat":
+		driven.append_array([left_leg,right_leg,head_pivot,left_elbow,right_elbow,left_hand,right_hand,left_knee,right_knee,left_foot,right_foot,mantle])
+	var names:Array=["body","left_arm","right_arm","left_leg","right_leg","head","left_elbow","right_elbow","left_hand","right_hand","left_knee","right_knee","left_foot","right_foot","mantle"]
 	for i in range(driven.size()):
 		rig.add_bone(names[i])
-		if i>0:rig.set_bone_parent(i,0)
+		if i>0:rig.set_bone_parent(i,driven.find(driven[i].get_parent()))
 		rig.set_bone_rest(i,driven[i].transform)
 	rig.reset_bone_poses()
 	var combined:ArrayMesh
@@ -199,7 +256,7 @@ func bake_rig()->void:
 	else:
 		var groups:Dictionary={}
 		for i in range(driven.size()):
-			var transform:Transform3D=body.transform if i==0 else body.transform*driven[i].transform
+			var transform:Transform3D=rig.get_bone_global_rest(i)
 			gather_meshes(driven[i],transform,i,groups)
 		combined=ArrayMesh.new()
 		for surface in groups.values():
@@ -219,3 +276,6 @@ func sync_pose()->void:
 	for i in range(driven.size()):
 		rig.set_bone_pose_position(i,driven[i].position)
 		rig.set_bone_pose_rotation(i,driven[i].quaternion)
+
+func react_to_hit()->void:
+	recoil=1.0
