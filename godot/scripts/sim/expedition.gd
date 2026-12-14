@@ -234,6 +234,12 @@ func clear_line(a:Vector2,b:Vector2)->bool:
 		if not Dungeon.walkable(tiles,tile_of(a.lerp(b,float(i)/float(n)))):return false
 	return true
 
+func walk_line(a:Vector2,b:Vector2)->bool:
+	var n:int=maxi(1,ceili(a.distance_to(b)/0.2))
+	for i in range(n+1):
+		if not valid_position(a.lerp(b,float(i)/float(n))):return false
+	return true
+
 func enemy_by_id(id:int)->Dictionary:
 	for e in enemies:
 		if int(e["id"])==id and float(e["hp"])>0:return e
@@ -263,13 +269,18 @@ func move_direction(wish:Vector2)->Vector2:
 		else:
 			goal=e["pos"]
 			if pos.distance_to(goal)<=float(gear.get("range",1.4)) and clear_line(pos,goal):return Vector2.ZERO
-			if clear_line(pos,goal):return pos.direction_to(goal)
+			if walk_line(pos,goal):return pos.direction_to(goal)
 			if route.is_empty() or route.back()!=tile_of(goal):route=Dungeon.astar(tiles,tile_of(pos),tile_of(goal))
 	if not has_goal:return Vector2.ZERO
 	if pos.distance_to(goal)<0.14:has_goal=false;return Vector2.ZERO
-	if clear_line(pos,goal):return pos.direction_to(goal)
+	if walk_line(pos,goal):return pos.direction_to(goal)
 	while not route.is_empty() and pos.distance_to(center(route[0]))<0.18:route.pop_front()
-	if route.is_empty():return Vector2.ZERO
+	if route.is_empty():
+		var safe_goal:=center(tile_of(goal))
+		return pos.direction_to(safe_goal) if pos.distance_to(safe_goal)>0.15 and walk_line(pos,safe_goal) else Vector2.ZERO
+	if not walk_line(pos,center(route[0])):
+		var current_center:=center(tile_of(pos))
+		if pos.distance_to(current_center)>0.15:return pos.direction_to(current_center)
 	return pos.direction_to(center(route[0]))
 
 func hit_enemy(e:Dictionary,raw:float,kind:String,can_miss:bool=true,bleed:float=0)->bool:
@@ -626,17 +637,20 @@ func boss_patterns(e:Dictionary,dt:float)->void:
 			if ratio<0.7 and rng.randf()<0.5:
 				announce(e,e["pos"],"line",Vector2(e["pos"]).direction_to(pos),1.4,0.9,0.9,"shadow")
 			else:announce(e,pos,"circle",Vector2.ZERO,1.65,0.9,0.8,"shadow")
-		else:announce(e,pos,"circle",Vector2.ZERO,1.6,0.55)
+		else:
+			bell_timer=2.8 if ratio<0.7 else 3.2
+			boss_recovery=1.35
+			announce(e,pos,"circle",Vector2.ZERO,1.6,0.75)
 	if ratio<0.7:
 		spike_timer-=dt
-		if spike_timer<=0 and (e["kind"]!="hollow_regent" or boss_recovery<=0):
+		if spike_timer<=0 and boss_recovery<=0:
 			spike_timer=7.5 if e["kind"]=="hollow_regent" else 5.0
 			for i in range(2 if e["kind"]=="hollow_regent" else 3):
 				var location:=pos+Vector2(rng.randf_range(-3,3),rng.randf_range(-3,3))
 				if valid_position(location,0.0):announce(e,location,"circle",Vector2.ZERO,1.0,0.7 if e["kind"]=="hollow_regent" else 0.45,0.7 if e["kind"]=="hollow_regent" else 1.0,"shadow" if e["kind"]=="hollow_regent" else "")
 	if ratio<0.35:
 		summon_timer-=dt
-		if summon_timer<=0 and (e["kind"]!="hollow_regent" or boss_recovery<=0):
+		if summon_timer<=0 and boss_recovery<=0:
 			summon_timer=12 if e["kind"]=="hollow_regent" else 8
 			var alive:int=0
 			for other in enemies:

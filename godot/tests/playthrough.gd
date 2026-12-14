@@ -18,7 +18,7 @@ func nearest_enemy(sim:RefCounted)->Dictionary:
 
 func dangerous(sim:RefCounted)->Vector2:
 	for w in sim.warnings:
-		if float(w["left"])>0.23:continue
+		if float(w["left"])>0.23 or not sim.clear_line(w["pos"],sim.pos):continue
 		var delta:Vector2=sim.pos-Vector2(w["pos"])
 		var threat:bool=delta.length()<float(w["radius"])+0.4
 		if w["shape"] in ["line","projectile"]:
@@ -27,10 +27,12 @@ func dangerous(sim:RefCounted)->Vector2:
 		if not threat:continue
 		var away:=delta.normalized()
 		if away.length()<0.1:away=Vector2.RIGHT
-		if w["shape"] in ["line","projectile"]:away=Vector2(w["direction"]).orthogonal()
+		if w["shape"] in ["line","projectile"]:
+			away=Vector2(w["direction"]).orthogonal()
+			if delta.dot(away)<0:away=-away
 		for angle in [0.0,PI/2,-PI/2,PI]:
 			var choice:=away.rotated(angle)
-			if sim.valid_position(sim.pos+choice*1.1):return choice
+			if sim.walk_line(sim.pos,sim.pos+choice*1.1):return choice
 	return Vector2.ZERO
 
 func can_cast(sim:RefCounted,primary:bool,aim:Vector2)->bool:
@@ -106,7 +108,7 @@ func attempt(selected:String,seed_value:int,vow:bool,extended:bool=false,build_i
 			if not target.is_empty():sim.set_click(target["pos"])
 		var aim:Vector2=target.get("pos",sim.pos)
 		var avoid:=dangerous(sim)
-		var basic:bool=not target.is_empty() and float(target.get("hp",0))>0 and sim.pos.distance_to(aim)<float(sim.gear["range"])+0.18
+		var basic:bool=not target.is_empty() and float(target.get("hp",0))>0 and sim.pos.distance_to(aim)<float(sim.gear["range"])+0.18 and sim.clear_line(sim.pos,aim)
 		var primary:bool=not sim.objective_dead and can_cast(sim,true,aim)
 		var secondary:bool=not sim.objective_dead and can_cast(sim,false,aim)
 		if primary and secondary and sim.skill_def(false)["delivery"]=="self":primary=false
@@ -117,7 +119,7 @@ func attempt(selected:String,seed_value:int,vow:bool,extended:bool=false,build_i
 		if avoid.length()>0.1 and not target.is_empty() and float(target.get("hp",0))>0:sim.set_click(target["pos"])
 		if not is_finite(sim.hp) or not sim.valid_position(sim.pos):return {"error":"invalid simulation state","class":selected,"seed":seed_value,"vow":vow}
 	samples.sort()
-	return {"challenge_goal":challenge_goal,"highest_challenge":sim.highest_challenge,"class":selected,"build":build_index,"bar":sim.selected_skills.duplicate(),"specialization":sim.specialization,"extended":extended,"seed":seed_value,"vow":vow,"outcome":sim.outcome,"floors_cleared":completed,"level":sim.level,"seconds":snappedf(sim.seconds,0.1),"deaths":sim.deaths,"kills":sim.kills,"potions":sim.run_potions,"dodges":sim.run_dodges,"damage":snappedf(sim.run_damage,0.1),"steps":steps,"cpu_seconds":float(Time.get_ticks_usec()-begin)/1000000.0,"p95_tick_ms":samples[floori((samples.size()-1)*0.95)] if not samples.is_empty() else 0.0}
+	return {"challenge_goal":challenge_goal,"highest_challenge":sim.highest_challenge,"class":selected,"build":build_index,"bar":sim.selected_skills.duplicate(),"specialization":sim.specialization,"extended":extended,"seed":seed_value,"vow":vow,"outcome":sim.outcome,"floors_cleared":completed,"level":sim.level,"seconds":snappedf(sim.seconds,0.1),"deaths":sim.deaths,"kills":sim.kills,"potions":sim.run_potions,"dodges":sim.run_dodges,"damage":snappedf(sim.run_damage,0.1),"steps":steps,"last_floor":sim.floor_index,"last_mutator":sim.mutator,"last_hp":sim.hp,"last_mana":sim.mana,"last_stamina":sim.stamina,"last_position":[sim.pos.x,sim.pos.y],"last_target":target.get("kind",""),"last_target_hp":target.get("hp",0),"last_target_position":[target.get("pos",sim.pos).x,target.get("pos",sim.pos).y],"last_weapon":sim.weapon_name,"cpu_seconds":float(Time.get_ticks_usec()-begin)/1000000.0,"p95_tick_ms":samples[floori((samples.size()-1)*0.95)] if not samples.is_empty() else 0.0}
 
 func run_matrix()->void:
 	var full:bool=OS.get_cmdline_user_args().has("--full")

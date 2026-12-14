@@ -226,5 +226,13 @@ func _initialize() -> void:
 	check(not challenge_run.start_challenge(),"endgame tier cap")
 	var loaded_challenge:=Expedition.new(campaign,balance,design,classes,floors,"ashen",22)
 	check(loaded_challenge.restore(JSON.parse_string(JSON.stringify(challenge_run.snapshot()))) and loaded_challenge.highest_challenge==20,"challenge record persistence")
+	var nav:=Expedition.new(campaign,balance,design,classes,floors,"lector",99)
+	nav.load_floor(3)
+	nav.enemies.clear()
+	nav.set_click(Expedition.center(nav.plan["boss"]))
+	for step in range(6000):
+		nav.tick(1.0/60,Vector2.ZERO,nav.goal,false,false,false,false)
+		if nav.pos.distance_to(Expedition.center(nav.plan["boss"]))<0.25:break
+	check(nav.pos.distance_to(Expedition.center(nav.plan["boss"]))<0.25,"clearance-aware native navigation seed 99")
 	print("Godot foundation checks; failures: ", failures)
 	quit(1 if failures else 0)
