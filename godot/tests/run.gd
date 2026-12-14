@@ -1,6 +1,7 @@
 extends SceneTree
 const Combat = preload("res://scripts/sim/combat.gd")
 const Movement = preload("res://scripts/sim/movement.gd")
+const Design = preload("res://scripts/sim/design.gd")
 var failures: int = 0
 
 func check(condition: bool, label: String) -> void:
@@ -30,5 +31,18 @@ func _initialize() -> void:
 	check(right.dot(camera_basis.x) > 0.99, "D goes right")
 	check(forward.dot(camera_basis.y) > 0.5, "W goes up on screen")
 	check(Movement.wish(camera_basis, Vector2(1, 1)).length() <= 1.0001, "diagonal speed cap")
+	var design: Variant = JSON.parse_string(FileAccess.get_file_as_string("res://data/design_v3.json"))
+	if not design is Dictionary:
+		check(false, "V3 design data")
+	else:
+		check(Design.basic_reward("ashen", true, false, design)["stamina"] == 4.0, "Cendrier basic reward")
+		check(Design.basic_reward("lector", true, false, design)["mana"] == 6.0, "Liseuse basic reward")
+		check(Design.basic_reward("nightwire", true, true, design)["stamina"] == 5.0, "Fil-de-nuit rear reward")
+		check(Design.basic_reward("nightwire", false, true, design)["stamina"] == 0.0, "miss has no reward")
+		check(is_equal_approx(Design.vow_damage(100.0,true,design),120.0), "vow damage")
+		var base_weights := Design.rarity_weights("boss",0,design)
+		var boosted_weights := Design.rarity_weights("boss",150,design)
+		check(boosted_weights[4] > base_weights[4], "MF raises boss legendary probability")
+		check(Design.rarity_weights("guardian",150,design)[4] == 0.0, "guardian legendary restriction")
 	print("Godot foundation checks; failures: ", failures)
 	quit(1 if failures else 0)

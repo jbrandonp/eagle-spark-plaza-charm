@@ -1,0 +1,71 @@
+{
+  "class_traits": {
+    "ashen": {
+      "basic_stamina": 4,
+      "basic_mana": 0,
+      "rear_stamina": 0,
+      "rear_damage_multiplier": 1
+    },
+    "lector": {
+      "basic_stamina": 0,
+      "basic_mana": 6,
+      "rear_stamina": 0,
+      "rear_damage_multiplier": 1
+    },
+    "nightwire": {
+      "basic_stamina": 0,
+      "basic_mana": 0,
+      "rear_stamina": 5,
+      "rear_damage_multiplier": 1.2
+    }
+  },
+  "iron_vow": {
+    "incoming_damage_multiplier": 1.2,
+    "enemy_gold_multiplier": 1.25,
+    "magic_find_bonus": 25
+  },
+  "rarity": {
+    "magic_find_cap": 150,
+    "weights": {
+      "normal": [
+        70,
+        26,
+        4,
+        0,
+        0
+      ],
+      "elite": [
+        20,
+        55,
+        22,
+        3,
+        0
+      ],
+      "guardian": [
+        0,
+        45,
+        46,
+        9,
+        0
+      ],
+      "boss": [
+        0,
+        20,
+        50,
+        25,
+        5
+      ]
+    },
+    "tier_exponent": 0.5
+  },
+  "progression": {
+    "unlock_levels": [
+      2,
+      3,
+      5,
+      7
+    ],
+    "active_rank_cap": 5,
+    "passive_rank_cap": 1
+  }
+}

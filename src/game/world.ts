@@ -2305,6 +2305,9 @@ export type FloorSnapshot = {
   revealed: number[]
   actors: Actor[]
   actorStatuses: StatusInst[][]
+  stairs?: World["stairs"]
+  gate?: World["gate"]
+  arena?: World["arena"]
   drops: Drop[]
   chests: World["chests"]
   traps: World["traps"]
@@ -2356,7 +2359,7 @@ export function toSave(w: World): SaveBlob {
     rngState: w.rng.state(),
     dropN: w.dropN,
     stashGold: w.stashGold,
-    ...(w.town ? {} : { floor: { tiles: Array.from(w.tiles), revealed: Array.from(w.revealed), actors: w.actors, actorStatuses: w.actors.map(aStatuses), drops: w.drops, chests: w.chests, traps: w.traps, shrine: w.shrine, cracked: w.cracked, secret: w.secret, objectiveDead: w.objectiveDead, locked: w.locked, entryGold: w.entryGold } }),
+    ...(w.town ? {} : { floor: { tiles: Array.from(w.tiles), revealed: Array.from(w.revealed), actors: w.actors, actorStatuses: w.actors.map(aStatuses), stairs: w.stairs, gate: w.gate, arena: w.arena, drops: w.drops, chests: w.chests, traps: w.traps, shrine: w.shrine, cracked: w.cracked, secret: w.secret, objectiveDead: w.objectiveDead, locked: w.locked, entryGold: w.entryGold } }),
     player,
   }
 }
@@ -2376,6 +2379,9 @@ export function applySave(data: SaveBlob): World {
     w.revealed = Uint8Array.from(f.revealed)
     w.actors = f.actors
     w.actors.forEach((a, i) => statusBag.set(a, f.actorStatuses[i] ?? []))
+    if (f.stairs) w.stairs = f.stairs
+    if (f.gate) w.gate = f.gate
+    if (f.arena !== undefined) w.arena = f.arena
     w.drops = f.drops
     w.chests = f.chests
     w.traps = f.traps

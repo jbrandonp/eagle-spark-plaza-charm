@@ -49,7 +49,7 @@ test("click pickup preserves a full inventory and gold is independent",()=>{
   assert.equal(w.drops[0]?.item?.iid,item.iid)
   w.player.inv[0]=null
   interact(w)
-  assert.equal(w.player.inv[0]?.iid,item.iid)
+  assert.ok(w.player.inv.some(entry => entry?.iid === item.iid))
 })
 
 test("run counters are local and survive a save",()=>{

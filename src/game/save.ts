@@ -56,6 +56,7 @@ function floor(v: unknown): boolean {
   if (!Array.isArray(v.actors) || !v.actors.every(actor) || !Array.isArray(v.actorStatuses) || v.actorStatuses.length !== v.actors.length ||
     !v.actorStatuses.every(s=>Array.isArray(s) && s.every(status))) return false
   return Array.isArray(v.drops) && v.drops.every(d=>record(d) && point(d) && text(d.id) && item(d.item) && integer(d.gold)) &&
+    (v.stairs === undefined || point(v.stairs)) && (v.gate === undefined || point(v.gate)) && (v.arena === undefined || v.arena === null || (record(v.arena) && numericFields(v.arena,["x","z","w","h"]))) &&
     Array.isArray(v.chests) && v.chests.every(c=>record(c) && point(c) && bool(c.opened) && oneOf(c.kind,["treasure","boss"])) &&
     Array.isArray(v.traps) && v.traps.every(t=>record(t) && numericFields(t,["tx","tz","cd","t"])) &&
     (v.shrine === null || (record(v.shrine) && point(v.shrine) && text(v.shrine.id) && bool(v.shrine.used))) &&
