@@ -570,10 +570,7 @@ func rebuild_floor()->void:
 	var wall_view:=MultiMeshInstance3D.new()
 	wall_view.multimesh=walls
 	wall_view.material_override=ArtDirector.stone(palette[visual_floor-1].darkened(0.4))
-	for room in sim.plan["rooms"]:
-		var at:=p3(Expedition.center(room["center"]))
-		ArtDirector.room_detail(world_root,at,int(room["radius"]),String(room["kind"]),palette[visual_floor-1])
-		ArtDirector.floor_ornaments(world_root,at,String(room["kind"]),palette[visual_floor-1])
+	ArtDirector.decorate(world_root,sim.plan["rooms"],palette[visual_floor-1])
 	world_root.add_child(wall_view)
 	var gate:=box(world_root,Vector3(1.5,0.12,1.5),Color("#a68145"))
 	gate.position=p3(Expedition.center(sim.plan["boss"]),0.04)
@@ -731,7 +728,7 @@ func _physics_process(delta:float)->void:
 			var controls:Dictionary={}
 			for key in web_qa_buttons:
 				if web_qa_buttons[key].is_visible_in_tree():controls[key]=WebHost.normalized_center(web_qa_buttons[key])
-			WebHost.qa_report({"scene":"expedition","class":sim.class_id,"floor":sim.floor_index,"position":[sim.pos.x,sim.pos.y],"stamina":sim.stamina,"primary_cd":sim.primary_cd,"dodges":sim.run_dodges,"message":sim.message,"paused":paused_run,"seconds":sim.seconds,"transfer_open":is_instance_valid(transfer),"transfer_length":transfer.editor.text.length() if is_instance_valid(transfer) and is_instance_valid(transfer.editor) else 0,"transfer_close":WebHost.normalized_center(transfer.close_button) if is_instance_valid(transfer) and is_instance_valid(transfer.close_button) else [],"persistent":WebHost.persistent_storage(),"buttons":controls,"touch":touch_controls.qa_positions() if touch_controls!=null else {}})
+			WebHost.qa_report({"scene":"expedition","class":sim.class_id,"floor":sim.floor_index,"position":[sim.pos.x,sim.pos.y],"stamina":sim.stamina,"primary_cd":sim.primary_cd,"dodges":sim.run_dodges,"message":sim.message,"paused":paused_run,"seconds":sim.seconds,"transfer_open":is_instance_valid(transfer),"transfer_length":transfer.editor.text.length() if is_instance_valid(transfer) and is_instance_valid(transfer.editor) else 0,"transfer_close":WebHost.normalized_center(transfer.close_button) if is_instance_valid(transfer) and is_instance_valid(transfer.close_button) else [],"persistent":WebHost.persistent_storage(),"window":[get_window().size.x,get_window().size.y],"held_inputs":{"right":Input.is_action_pressed("move_right"),"primary":Input.is_action_pressed("touch_primary")},"buttons":controls,"touch":touch_controls.qa_positions() if touch_controls!=null else {}})
 	if benchmark_driver!=null:
 		benchmark_driver.step(sim,delta)
 		if visual_floor!=sim.floor_index:rebuild_floor()

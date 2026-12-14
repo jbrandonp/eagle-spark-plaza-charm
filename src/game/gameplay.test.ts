@@ -122,3 +122,13 @@ test("an uncollectable potion does not block the exit interaction",()=>{
  assert.deepEqual(w.player.potions,["hp","mana"]);interact(w)
  assert.equal(w.overlay,"descent")
 })
+
+test("completed stairs remain usable when a shrine overlaps the exit",()=>{
+ const w=createWorld("ashen",12,true);enterFloor(w,1);w.actors=[];w.objectiveDead=true;w.player.x=w.stairs.x;w.player.z=w.stairs.z
+ w.chests=[];w.drops=[];w.shrine={x:w.stairs.x,z:w.stairs.z,id:"ash",used:false}
+ interact(w);assert.equal(w.overlay,"descent");assert.equal(w.shrine.used,false)
+})
+test("legacy large finite facing does not lock the simulation",()=>{
+ const w=createWorld("ashen",12);w.player.facing=1e100;w.keys.add("KeyD")
+ step(w,1/60);assert.ok(Math.abs(w.player.facing)<=Math.PI)
+})

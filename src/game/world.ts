@@ -839,11 +839,11 @@ function wishFrom(keys: Set<string>, joyX = 0, joyY = 0) {
 function faceToward(facing: number, dx: number, dz: number, dt: number) {
   if (dx * dx + dz * dz < 1e-6) return facing
   const desired = Math.atan2(-dx, -dz)
-  let d = desired - facing
-  while (d > Math.PI) d -= Math.PI * 2
-  while (d < -Math.PI) d += Math.PI * 2
-  const step = clamp(d, -10 * dt, 10 * dt)
-  return facing + step
+  // Constant-time wrap: even a legacy save with an enormous finite angle cannot hang.
+  const normalized=Math.atan2(Math.sin(facing),Math.cos(facing))
+  const d=Math.atan2(Math.sin(desired-normalized),Math.cos(desired-normalized))
+  const next=normalized+clamp(d,-10*dt,10*dt)
+  return Math.atan2(Math.sin(next),Math.cos(next))
 }
 
 function reveal(w: World) {
@@ -1464,27 +1464,9 @@ export function interact(w: World) {
       return
     }
   }
-  if (w.shrine && !w.shrine.used && near(w.shrine.x, w.shrine.z)) {
-    w.overlay = "shrine"
-    return
-  }
   for (const c of w.chests) {
     if (!c.opened && near(c.x, c.z)) {
       openChest(w, c)
-      return
-    }
-  }
-  const inscription=w.loreNodes.find(l=>near(l.x,l.z,1.4)&&!w.loreSeen.includes(l.id))
-  if(inscription&&LORE_MAP[inscription.id]){w.loreSeen.push(inscription.id);w.currentLore=inscription.id;w.overlay="lore";return}
-  if (w.cracked && w.cracked.hp > 0) {
-    const c = tileWorld(w.cracked.tx, w.cracked.tz)
-    if (near(c.x, c.z, 1.8)) {
-      w.cracked.hp--
-      if (w.cracked.hp <= 0) {
-        w.tiles[w.cracked.tz * w.mapW + w.cracked.tx] = 1
-        if (w.secret) w.chests.push({ x: w.secret.x, z: w.secret.z, opened: false, kind: "treasure" })
-        say(w, "La pierre cède. Quelque chose attend derrière.")
-      } else say(w, `La fissure tient encore (${w.cracked.hp}).`)
       return
     }
   }
@@ -1503,6 +1485,25 @@ export function interact(w: World) {
     w.cleared[w.floorIndex] = true
     enterTown(w)
   }
+  const inscription=w.loreNodes.find(l=>near(l.x,l.z,1.4)&&!w.loreSeen.includes(l.id))
+  if(inscription&&LORE_MAP[inscription.id]){w.loreSeen.push(inscription.id);w.currentLore=inscription.id;w.overlay="lore";return}
+  if (w.cracked && w.cracked.hp > 0) {
+    const c = tileWorld(w.cracked.tx, w.cracked.tz)
+    if (near(c.x, c.z, 1.8)) {
+      w.cracked.hp--
+      if (w.cracked.hp <= 0) {
+        w.tiles[w.cracked.tz * w.mapW + w.cracked.tx] = 1
+        if (w.secret) w.chests.push({ x: w.secret.x, z: w.secret.z, opened: false, kind: "treasure" })
+        say(w, "La pierre cède. Quelque chose attend derrière.")
+      } else say(w, `La fissure tient encore (${w.cracked.hp}).`)
+      return
+    }
+  }
+  if (w.shrine && !w.shrine.used && near(w.shrine.x, w.shrine.z)) {
+    w.overlay = "shrine"
+    return
+  }
+
 }
 
 function canTakeDrop(w:World,drop:Drop):boolean{

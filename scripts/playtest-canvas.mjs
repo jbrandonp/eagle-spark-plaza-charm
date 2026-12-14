@@ -15,14 +15,14 @@ const distance=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z)
 const visible=(w,a)=>P.lineOfSight(w.tiles,w.mapW,w.mapH,P.tileAt(w.player.x,w.player.z),P.tileAt(a.x,a.z))
 const aim=(w,p)=>{w.aimX=p.x;w.aimZ=p.z}
 const click=(w,p)=>{aim(w,p);W.clickAt(w,0)}
-const score=(w,d)=>d.maxHp*.45+d.armor*.55+d.maxMana*.14+d.ar*.12+(d.dmin+d.dmax)*d.aps*1.6+d.thorns*3+d.crit*20+Object.values(d.flat).reduce((a,b)=>a+b,0)*2+Object.values(d.res).reduce((a,b)=>a+b,0)*25+d.move*5+d.uniques.length*7
+const score=(w,d)=>d.maxHp*(buildIndex<0?.45:.85)+d.armor*(buildIndex<0?.55:1.15)+d.maxMana*.14+d.ar*.12+(d.dmin+d.dmax)*d.aps*1.6+d.thorns*3+d.crit*20+Object.values(d.flat).reduce((a,b)=>a+b,0)*2+Object.values(d.res).reduce((a,b)=>a+b,0)*(buildIndex<0?25:60)+d.move*5+d.uniques.length*7
 function build(w){
  const p=w.player
- while(p.unspent>0){const phase=p.unspent%5;W.spendAttr(w,phase<2?"vit":phase===2?"dex":w.classId==="lector"?"int":"str")}
+ while(p.unspent>0){const phase=p.unspent%5;W.spendAttr(w,phase<(buildIndex<0?2:3)?"vit":phase===(buildIndex<0?2:3)?"dex":w.classId==="lector"?"int":"str")}
  const primary=D.CLASSES[w.classId].primary,secondary=D.CLASSES[w.classId].secondary
  const chosen=buildIndex>=0?N.NATIVE_CRAFT.specializations.filter(s=>s.classId===w.classId)[buildIndex]:N.NATIVE_CRAFT.specializations.find(s=>s.classId===w.classId&&s.tree===D.SKILL_MAP[primary].tree)
  const tree=buildIndex>=0?D.SKILLS.filter(s=>s.classId===w.classId&&s.tree===chosen?.tree):[]
- const priorities=[...tree.map(s=>s.id),primary,secondary,...D.SKILLS.filter(s=>s.classId===w.classId).map(s=>s.id)]
+ const priorities=buildIndex<0?[primary,secondary,...D.SKILLS.filter(s=>s.classId===w.classId).map(s=>s.id)]:[...tree.filter(s=>s.passive).map(s=>s.id),...tree.filter(s=>s.delivery!=="self").map(s=>s.id),...tree.map(s=>s.id),primary,secondary,...D.SKILLS.filter(s=>s.classId===w.classId).map(s=>s.id)]
  while(p.skillPoints>0){let prior=p.skillPoints;for(const id of priorities){W.spendSkill(w,id);if(p.skillPoints<prior)break}if(p.skillPoints===prior)break}
  for(let i=0;i<p.inv.length;i++){
   const item=p.inv[i];if(!item)continue;const base=D.BASE_MAP[item.baseId];if(!base)continue
@@ -33,10 +33,24 @@ function build(w){
  if(buildIndex>=0){
   const d=W.derive(w),active=tree.filter(s=>!s.passive&&(p.ranks[s.id]??0)>0&&(!s.tags.length||s.tags.some(t=>d.tags.includes(t))))
   const attacks=active.filter(s=>s.delivery!=="self"),support=active.filter(s=>s.delivery==="self")
-  const first=attacks[0]??active[0];const second=attacks[1]??support.find(s=>s.id!==first?.id)
+  const fallback=[D.SKILL_MAP[primary],D.SKILL_MAP[secondary]].filter(s=>s&&!s.passive&&(!s.tags.length||s.tags.some(t=>d.tags.includes(t))))
+  const first=attacks[0]??fallback.find(s=>s.delivery!=="self")??active[0];const second=[...support,...attacks.slice(1),...fallback].find(s=>s.id!==first?.id)
   if(first)W.setBar(w,first.id,"primary");if(second)W.setBar(w,second.id,"secondary")
  }
- if(!w.specialization&&chosen&&R.atForge(w))R.chooseSpecialization(w,chosen.id)
+ if(buildIndex>=0&&!w.specialization&&chosen&&R.atForge(w))R.chooseSpecialization(w,chosen.id)
+ if(buildIndex>=0&&!w.town&&R.atForge(w)&&!w.floorContract)R.chooseContract(w,"hunter")
+ if(buildIndex>=0&&R.atForge(w)){
+  // Use existing economic rules, never inject items or currency.
+  for(let i=0;i<p.inv.length;i++){
+   const it=p.inv[i];if(!it||!D.BASE_MAP[it.baseId])continue
+   const base=D.BASE_MAP[it.baseId],slot=base.slot==="ring"&&p.equip.ring&&!p.equip.ring2?"ring2":base.slot
+   const worn=p.equip[slot];if(worn&&it.rarity!=="legendary"&&it.ilvl+2<worn.ilvl)R.salvage(w,i)
+  }
+  if(p.level>=7){for(const slot of ["helm","chest","gloves","boots","amulet"]){
+   const worn=p.equip[slot];if(!worn||worn.sigil||!R.validSigil(worn,"ward")||!p.inv.includes(null))continue
+   W.unequip(w,slot);const i=p.inv.indexOf(worn);if(i>=0){R.inscribe(w,i,"ward");W.equipItem(w,"inv",i)}
+  }}
+ }
  if(w.town){
   for(let i=0;i<p.inv.length;i++)if(p.inv[i]&&p.inv[i].rarity!=="legendary")W.sellItem(w,i)
   if(!w.specialization&&chosen)R.chooseSpecialization(w,chosen.id)
@@ -65,7 +79,7 @@ function danger(w){
   const radial=packet.shape==="circle"||packet.shape==="tile"
   const forward=dx*packet.dirx+dz*packet.dirz
   const lateral=dx*packet.dirz-dz*packet.dirx
-  if(radial?Math.hypot(dx,dz)>packet.radius+.25:forward<0||forward>packet.length+.3||Math.abs(lateral)>packet.width+.3)continue
+  if(radial?Math.hypot(dx,dz)>packet.radius+.25:forward<0||forward>packet.length+.3||Math.abs(lateral)>packet.width/2+.3)continue
   const normal=radial?{x:dx,z:dz}:{x:packet.dirz,z:-packet.dirx}
   if(!radial&&lateral<0){normal.x=-normal.x;normal.z=-normal.z}
   const angle=Math.atan2(normal.z,normal.x)
@@ -80,8 +94,8 @@ function danger(w){
 }
 function castable(w,id,target){
  const s=D.SKILL_MAP[id],p=w.player
- if(!s||s.passive||p.swing||p.mana<s.mana||p.stamina<s.stamina+12||(p.cds[id]??0)>0||w.dodgeRecovery>0)return false
- if(s.delivery==="self")return !!target&&distance(p,target)<4
+ if(!s||s.passive||p.swing||p.mana<s.mana||p.stamina<s.stamina+(buildIndex>=0?25:12)||(p.cds[id]??0)>0||w.dodgeRecovery>0)return false
+ if(s.delivery==="self"){if(s.consumePotion)return p.hp<W.derive(w).maxHp*.6&&p.potions.includes("hp");if(s.stealth)return p.hp<W.derive(w).maxHp*.55&&p.stealth<=0;return !!target&&distance(p,target)<4}
  if(!target||!visible(w,target))return false
  const reach=s.delivery==="projectile"?Math.min(8,s.speed*s.lifetime):s.delivery==="nova"?s.radius:s.range
  return distance(p,target)<=reach
@@ -90,7 +104,8 @@ function attempt(cls,seed){
  let w=W.createWorld(cls,seed,true)
  let ticks=0,maxFloor=0,lastFloor=-1,lastTier=-1,enemy=null,destination=null,reason="budget",floorTicks=0,stuck=0,lastPosition={x:w.player.x,z:w.player.z},minHp=1,saveRounds=0
  const tierResults=[],floors=new Set(),began=performance.now()
- let lastSaveFloor=-1,lastSaveTier=-1
+ let lastSaveFloor=-1,lastSaveTier=-1,lootTarget=null,lootTicks=0
+ const ignored=new Set()
  for(;ticks<maxTicks;ticks++){
   if(w.mode==="win"){
    if(w.challengeTier>0)tierResults.push({tier:w.highestChallenge,deaths:w.metrics.deaths,seconds:w.metrics.activeSeconds})
@@ -99,9 +114,9 @@ function attempt(cls,seed){
   }
   if(w.mode==="dead"){if(w.metrics.deaths>=8){reason="death limit";break}W.restartFloor(w);enemy=null;destination=null}
   if(w.overlay==="descent"){W.descend(w);continue}
-  if(w.overlay==="shrine"){W.shrineChoice(w,true);continue}
+  if(w.overlay==="shrine"){W.shrineChoice(w,true);if(w.shrine&&!w.shrine.used){if(destination)ignored.add(destination);destination=null}continue}
   if(w.overlay!=="none"){if(w.overlay==="level"||w.overlay==="char")build(w);w.overlay="none"}
-  if(w.floorIndex!==lastFloor||w.challengeTier!==lastTier){lastFloor=w.floorIndex;lastTier=w.challengeTier;floorTicks=0;enemy=null;destination=null;build(w)}
+  if(w.floorIndex!==lastFloor||w.challengeTier!==lastTier){lastFloor=w.floorIndex;lastTier=w.challengeTier;floorTicks=0;enemy=null;destination=null;lootTarget=null;lootTicks=0;ignored.clear();build(w)}
   maxFloor=Math.max(maxFloor,w.floorIndex)
   if(w.floorIndex>0){floors.add(w.challengeTier+":"+w.floorIndex);floorTicks++}
   if(floorTicks>18000){reason="floor timeout";break}
@@ -134,9 +149,13 @@ function attempt(cls,seed){
   }else{
    if(ticks%12===0||!destination){
     const drops=w.drops.filter(dr=>dr.gold>0||dr.item&&(dr.item.baseId.startsWith("potion")?p.potions.includes(null):p.inv.includes(null)))
-    const targets=[...drops,...w.chests.filter(c=>!c.opened)]
-    destination=nearest(w,targets)??w.stairs
+    const targets=[...drops,...w.chests.filter(c=>!c.opened)].filter(x=>!ignored.has(x))
+    const last=w.challengeTier>0?8:w.campaignLength
+    const exit=buildIndex>=0&&w.objectiveDead&&w.floorIndex<last?w.gate:w.stairs
+    destination=nearest(w,targets)??exit
    }
+   if(destination===lootTarget)lootTicks++;else{lootTarget=destination;lootTicks=0}
+   if(lootTicks>450&&destination!==w.stairs&&destination!==w.gate){ignored.add(destination);destination=null;lootTarget=null;continue}
    if(distance(p,destination)<1.2){W.interact(w);destination=null}
    else if(ticks%10===0||!w.dest)click(w,destination)
   }

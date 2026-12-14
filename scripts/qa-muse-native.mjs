@@ -42,7 +42,18 @@ try{
   if(mobile)await touchHold(page,context,b.touch.primary,150)
   else {const c=await page.locator("canvas").boundingBox();await page.mouse.click(c.x+c.width*.5,c.y+c.height*.5,{button:"right"})}
   await page.waitForFunction(()=>window.__sotaNative.primary_cd>0,undefined,{timeout:10000})
-  await button(page,context,b.buttons.save,mobile)
+  if(mobile){
+   await page.waitForFunction(()=>window.__sotaNative.primary_cd<=0,undefined,{timeout:10000})
+   const state=await pos(page),rect=await page.locator("canvas").boundingBox(),c=await context.newCDPSession(page)
+   const points=[state.touch.right,state.touch.primary].map(([x,y],id)=>({x:rect.x+x*rect.width,y:rect.y+y*rect.height,id:id+1}))
+   try{
+    await c.send("Input.dispatchTouchEvent",{type:"touchStart",touchPoints:points})
+    await page.waitForFunction(()=>window.__sotaNative.held_inputs.right&&window.__sotaNative.held_inputs.primary,undefined,{timeout:5000})
+    await page.screenshot({path:out+"/"+name+"-multitouch.png"})
+   }finally{await c.send("Input.dispatchTouchEvent",{type:"touchEnd",touchPoints:[]});await c.detach()}
+   await page.waitForFunction(()=>!window.__sotaNative.held_inputs.right&&!window.__sotaNative.held_inputs.primary,undefined,{timeout:5000})
+  }
+  await button(page,context,(await pos(page)).buttons.save,mobile)
   await page.waitForFunction(()=>window.__sotaNative.message.includes("Sauvegarde native écrite"),undefined,{timeout:10000})
   await button(page,context,(await pos(page)).buttons.pause,mobile)
   await page.waitForFunction(()=>window.__sotaNative.paused===true&&window.__sotaNative.buttons.transfer?.length===2)
@@ -62,10 +73,25 @@ try{
   await button(page,context,(await pos(page)).resume,mobile)
   await page.waitForFunction(()=>window.__sotaNative.scene==="expedition")
   assert.equal((await pos(page)).class,selected)
+  // Reopen the document, not just the native title scene, to check IndexedDB persistence.
+  assert.ok((await pos(page)).persistent,name+" browser save storage unavailable")
+  await page.waitForTimeout(6000)
+  await page.reload({waitUntil:"domcontentloaded"})
+  if(process.env.MUSE_SPACE==="1")await page.getByRole("button",{name:"Jouer — campagne 3D complète"}).click()
+  await page.waitForFunction(()=>window.__sotaNative?.scene==="town"&&window.__sotaNative.resume_available,undefined,{timeout:120000})
+  await button(page,context,(await pos(page)).resume,mobile)
+  await page.waitForFunction(()=>window.__sotaNative?.scene==="expedition")
+  assert.equal((await pos(page)).class,selected,name+" persistent save after page reopening")
+  if(mobile){
+   const portrait=viewport.width>viewport.height
+   await page.setViewportSize({width:viewport.height,height:viewport.width})
+   await page.waitForFunction(p=>{const s=window.__sotaNative;return !!s?.window&&((s.window[1]>s.window[0])===p)&&Object.values(s.touch).every(x=>x[0]>0&&x[0]<1&&x[1]>0&&x[1]<1)},portrait,{timeout:15000})
+   await page.screenshot({path:out+"/"+name+"-rotated.png"})
+  }
   assert.deepEqual(errors,[],name+" script errors");assert.deepEqual(external,[],name+" external requests")
   if(process.env.MUSE_SPACE==="1"){const stage=await page.locator("#stage").boundingBox(),bar=await page.locator("#gamebar").boundingBox();assert.ok(stage.y>=bar.y+bar.height-1,"launcher toolbar outside gameplay")}
   await page.screenshot({path:out+"/"+name+"-expedition.png"})
-  rows.push({name,boot:true,expedition:true,movement:true,dodge:true,skill:true,save:true,pause:true,transfer:true,resume:true,externalRequests:external.length,touch:mobile})
+  rows.push({name,boot:true,expedition:true,movement:true,dodge:true,skill:true,save:true,pause:true,transfer:true,resume:true,persistentReload:true,multiTouch:mobile,orientationChange:mobile,externalRequests:external.length,touch:mobile})
   await context.close()
  }
  writeFileSync(out+"/report.json",JSON.stringify({passed:true,rows,note:"Software-rendered browser; not physical devices or Muse."},null,2))
