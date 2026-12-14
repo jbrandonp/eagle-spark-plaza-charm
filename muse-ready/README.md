@@ -26,4 +26,4 @@ The folder `muse-ready/` on main is updated only when both Canvas browser passes
 ## Prompt to Muse
 "Create a playable Space called Shadows of the Abyss using this repository, following MUSE_IMPORT.md exactly. Import the verified muse-ready/space/ directory intact, using its launcher to select the full 3D or Canvas engine. Reuse the compiled game and its source without rewriting it. Make the game usable inside the Space on mobile and PC, preserve all supported gameplay and assets, adapt only the host integration where necessary. Test twice on both form factors and report concrete limitations rather than claiming success for untested features."
 
-Verified full package: full/index.html (serve the directory intact).
+Recovered from independently qualified GitHub Actions artifacts.
