@@ -124,7 +124,7 @@ func _ready()->void:
 	var actions:=HBoxContainer.new()
 	actions.position=Vector2(24,200)
 	ui.add_child(actions)
-	for action in [["Équiper le meilleur","equip"],["+ Sort 1","primary"],["+ Sort 2","secondary"],["Serment du fer","vow"],["Sauver","save"],["Charger","load"],["Musique","music"],["Talents","talents"],["Sac","bag"],["Carte","map"]]:
+	for action in [["Équiper le meilleur","equip"],["+ Sort 1","primary"],["+ Sort 2","secondary"],["Serment du fer","vow"],["Sauver","save"],["Charger","load"],["Musique","music"],["SFX","sfx"],["Talents","talents"],["Sac","bag"],["Carte","map"]]:
 		var button:=Button.new()
 		button.text=action[0]
 		button.pressed.connect(menu_action.bind(action[1]))
@@ -166,6 +166,7 @@ func menu_action(action:String)->void:
 		"save":save_run()
 		"load":load_run()
 		"music":audio.toggle_music()
+		"sfx":audio.toggle_sfx()
 		"bag":
 			bag_panel.visible=not bag_panel.visible
 			skills_panel.hide()

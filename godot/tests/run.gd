@@ -141,7 +141,8 @@ func _initialize() -> void:
 			if s["classId"]!=selected:continue
 			check(combat_run.learn(s["id"]),"learn "+str(s["id"]))
 			if s["passive"]!="":continue
-			var slot:int=1 if combat_run.selected_skills[0]==s["id"] else 0
+			var slot:int= combat_run.selected_skills.find(s["id"])
+			if slot<0:slot=0
 			if combat_run.selected_skills[slot]!=s["id"]:
 				check(combat_run.assign_skill(s["id"],slot),"assign "+str(s["id"]))
 			combat_run.skill_cds.clear();combat_run.mana=combat_run.max_mana;combat_run.stamina=100;combat_run.windup=0;combat_run.potions.assign([2,2])

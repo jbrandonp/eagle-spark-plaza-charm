@@ -7,3 +7,8 @@ const melody=[73.416,110,87.307,82.407,73.416,97.999,65.406,82.407];
 function score(){return Array.from({length:rate*16},(_,i)=>{const t=i/rate,beat=Math.floor(t/2),local=t%2,f=melody[beat],env=Math.sin(Math.PI*local/2)**2;const bed=.08*Math.sin(2*Math.PI*36.708*t)*Math.sin(Math.PI*t/16)**2;return bed+env*(.14*Math.sin(2*Math.PI*f*local)+.045*Math.sin(2*Math.PI*f*1.5*local)+.018*Math.sin(2*Math.PI*f*2.003*local))})}
 for(const [name,spec] of Object.entries(specs))writeFileSync(new URL(name+".wav",import.meta.url),wav(effect(spec)))
 writeFileSync(new URL("veyre.wav",import.meta.url),wav(score()))
+
+const motifs={crypts:[65.406,77.782,98,73.416,65.406,58.27,77.782,73.416],ashworks:[82.407,98,123.47,110,82.407,73.416,98,87.307],belfry:[55,82.407,65.406,73.416,55,61.735,82.407,65.406],sacristan:[55,65.406,55,82.407,49,61.735,55,73.416]};
+function layeredScore(notes,intense=false){return Array.from({length:rate*16},(_,i)=>{const t=i/rate,bar=Math.floor(t/2),local=t%2,f=notes[bar],env=Math.sin(Math.PI*local/2)**2,beat=t%0.5,edge=Math.sin(Math.PI*t/16)**2;const choir=(.09*Math.sin(2*Math.PI*f*local)+.035*Math.sin(2*Math.PI*f*1.5*local)+.025*Math.sin(2*Math.PI*f*2.004*local))*env;const pulse=intense?.10*Math.exp(-beat*14)*Math.sin(2*Math.PI*(44*beat-9*beat*beat)):.018*Math.sin(2*Math.PI*notes[0]*t/2);const bell=.035*Math.exp(-local*3)*Math.sin(2*Math.PI*f*4.02*local);return edge*(choir+pulse+bell)})}
+for(const [name,notes] of Object.entries(motifs))writeFileSync(new URL(name+".wav",import.meta.url),wav(layeredScore(notes,name==="sacristan")))
+for(const [name,spec] of Object.entries({step:[90,42,.085,.32],cast:[360,710,.18,.38],guard:[190,115,.16,.42]}))writeFileSync(new URL(name+".wav",import.meta.url),wav(effect(spec)))
