@@ -3,6 +3,7 @@ const Combat = preload("res://scripts/sim/combat.gd")
 const Movement = preload("res://scripts/sim/movement.gd")
 const Design = preload("res://scripts/sim/design.gd")
 const Arena = preload("res://scripts/sim/arena.gd")
+const Dungeon = preload("res://scripts/sim/dungeon.gd")
 var failures: int = 0
 
 func check(condition: bool, label: String) -> void:
@@ -58,5 +59,19 @@ func _initialize() -> void:
 	check(arena.hp < health, "standing in warning takes damage")
 	arena.tick(1.0/60,Vector2(1,0),false,true)
 	check(arena.stamina < 100 and arena.immunity > 0, "dodge costs stamina and grants immunity")
+	var floors: Array = JSON.parse_string(FileAccess.get_file_as_string("res://data/floors.json"))
+	for seed_value in range(1,51):
+		for floor_index in range(1,5):
+			var plan: Dictionary = Dungeon.generate(seed_value,floor_index,floors)
+			var again: Dictionary = Dungeon.generate(seed_value,floor_index,floors)
+			check(plan["tiles"]==again["tiles"],"native generation deterministic")
+			var path: Array[Vector2i] = Dungeon.astar(plan["tiles"],plan["start"],plan["boss"])
+			check(not path.is_empty(),"native boss reachable")
+			var objectives: int = 0
+			for spawn in plan["spawns"]:
+				check(Dungeon.walkable(plan["tiles"],spawn["tile"]),"native spawn walkable")
+				if spawn["rank"]=="boss" or spawn["rank"]=="guardian":objectives+=1
+			check(objectives==1,"native unique objective")
+			check(plan["spawns"].size()<=40,"native spawn cap")
 	print("Godot foundation checks; failures: ", failures)
 	quit(1 if failures else 0)

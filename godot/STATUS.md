@@ -10,3 +10,7 @@
 
 See ../docs/GAME_DESIGN_V3.md for the revised design target. It is not a claim
 that the full V3 web mechanics are implemented in Godot.
+
+## Native exploration laboratory
+
+Session 2 groundwork: deterministic 48×48 generator with distinct floor configuration, a mandatory objective at the end of a spine, optional branches and native A*. A separate graybox exploration scene is accessible via G in town. It exposes all four floor layouts; enemies are spawn metadata only. Tests cover 200 generated plans, deterministic replay, spawn validity and path to the boss. The exploration laboratory is not yet linked to the combat laboratory or a native campaign. This geometry is intentionally not byte-identical to the web generator; port parity remains open.

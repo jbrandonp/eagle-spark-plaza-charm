@@ -1,0 +1,54 @@
+[
+  {
+    "id": "narthex",
+    "name": "Narthex",
+    "rooms": [
+      6,
+      7
+    ],
+    "foes": [
+      "bone_thrall"
+    ],
+    "guardian": "bone_thrall"
+  },
+  {
+    "id": "crypts",
+    "name": "Cryptes",
+    "rooms": [
+      7,
+      8
+    ],
+    "foes": [
+      "bone_thrall",
+      "crypt_bat"
+    ],
+    "guardian": "crypt_bat"
+  },
+  {
+    "id": "ashworks",
+    "name": "Cendriers",
+    "rooms": [
+      8,
+      9
+    ],
+    "foes": [
+      "bone_thrall",
+      "ash_cultist",
+      "grave_brute"
+    ],
+    "guardian": "ash_cultist"
+  },
+  {
+    "id": "belfry",
+    "name": "Clocher",
+    "rooms": [
+      7,
+      8
+    ],
+    "foes": [
+      "ash_cultist",
+      "grave_brute"
+    ],
+    "guardian": "mournful_sacristan"
+  }
+]
