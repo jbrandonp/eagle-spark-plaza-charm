@@ -454,7 +454,18 @@ func _physics_process(delta:float)->void:
 	var axis:=Vector2(Input.get_axis("move_left","move_right"),Input.get_axis("move_back","move_forward"))
 	var wish:=Movement.wish(camera.global_transform.basis,axis)
 	aim=cursor()
-	sim.tick(delta,Vector2(wish.x,wish.z),aim,Input.is_action_pressed("basic_attack") and Input.is_physical_key_pressed(KEY_SHIFT),Input.is_action_just_pressed("skill_primary"),Input.is_action_just_pressed("skill_secondary"),Input.is_action_just_pressed("dodge"))
+	var pad_basic:bool=false
+	var pads:=Input.get_connected_joypads()
+	if not pads.is_empty():
+		var pad:int=pads[0]
+		var stick:=Vector2(Input.get_joy_axis(pad,JOY_AXIS_RIGHT_X),-Input.get_joy_axis(pad,JOY_AXIS_RIGHT_Y))
+		if stick.length()>0.25:
+			var direction:=Movement.wish(camera.global_transform.basis,stick)
+			aim=sim.pos+Vector2(direction.x,direction.z)*8
+		elif Vector2(wish.x,wish.z).length()>0.1:aim=sim.pos+Vector2(wish.x,wish.z)*8
+		else:aim=sim.pos+sim.facing*8
+		pad_basic=Input.is_joy_button_pressed(pad,JOY_BUTTON_X)
+	sim.tick(delta,Vector2(wish.x,wish.z),aim,pad_basic or (Input.is_action_pressed("basic_attack") and Input.is_physical_key_pressed(KEY_SHIFT)),Input.is_action_just_pressed("skill_primary"),Input.is_action_just_pressed("skill_secondary"),Input.is_action_just_pressed("dodge"))
 	if Input.is_action_just_pressed("potion_1"):sim.potion(0)
 	if Input.is_action_just_pressed("potion_2"):sim.potion(1)
 	if Input.is_action_just_pressed("interact"):

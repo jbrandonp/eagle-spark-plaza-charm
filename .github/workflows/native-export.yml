@@ -1,0 +1,48 @@
+name: Native export candidates
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  export:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install pinned Godot and export templates
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          base=https://github.com/godotengine/godot/releases/download/4.4.1-stable
+          archive=Godot_v4.4.1-stable_linux.x86_64.zip
+          templates=Godot_v4.4.1-stable_export_templates.tpz
+          curl -fsSL --retry 3 "$base/SHA512-SUMS.txt" -o SHA512-SUMS.txt
+          for asset in "$archive" "$templates"; do
+            curl -fsSL --retry 3 "$base/$asset" -o "$asset"
+            grep -F "$asset" SHA512-SUMS.txt | sha512sum -c -
+          done
+          unzip -q "$archive"
+          chmod +x Godot_v4.4.1-stable_linux.x86_64
+          mkdir -p "$RUNNER_TEMP/godot-bin" "$HOME/.local/share/godot/export_templates/4.4.1.stable"
+          mv Godot_v4.4.1-stable_linux.x86_64 "$RUNNER_TEMP/godot-bin/godot"
+          unzip -q "$templates"
+          cp -a templates/. "$HOME/.local/share/godot/export_templates/4.4.1.stable/"
+          echo "$RUNNER_TEMP/godot-bin" >> "$GITHUB_PATH"
+      - name: Validate and export
+        run: |
+          set -euo pipefail
+          mkdir -p dist-native
+          godot --headless --path godot --editor --import --quit
+          godot --headless --path godot --script res://tests/run.gd
+          godot --headless --path godot --export-release "Linux" ../dist-native/shadows-of-the-abyss.x86_64
+          godot --headless --path godot --export-release "Windows Desktop" ../dist-native/shadows-of-the-abyss.exe
+          test -s dist-native/shadows-of-the-abyss.x86_64
+          test -s dist-native/shadows-of-the-abyss.exe
+          chmod +x dist-native/shadows-of-the-abyss.x86_64
+          dist-native/shadows-of-the-abyss.x86_64 --headless --quit-after 3
+          (cd dist-native && sha256sum shadows-of-the-abyss.* > SHA256SUMS.txt)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: shadows-of-the-abyss-native-unsigned
+          path: dist-native/

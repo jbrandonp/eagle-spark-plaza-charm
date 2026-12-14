@@ -84,7 +84,7 @@ jobs:
       - name: Native balance sampling
         run: godot --headless --path godot --script res://tools/balance_report.gd
       - name: Native action-only playtest matrix
-        run: godot --headless --path godot --script res://tests/playthrough.gd
+        run: godot --headless --path godot --script res://tests/playthrough.gd -- --full
       - name: Software-rendered native scene smoke
         run: |
           sudo apt-get update -qq
