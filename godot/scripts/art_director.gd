@@ -28,7 +28,8 @@ static func stone(color:Color)->StandardMaterial3D:
 static func add_block(batches:Dictionary,mat:Material,at:Vector3,size:Vector3,yaw:float=0.0)->void:
 	var key:int=mat.get_instance_id()
 	if not batches.has(key):batches[key]={"material":mat,"transforms":[]}
-	var basis:=Basis(Vector3.UP,yaw).scaled_local(size)
+	var rotation:=Basis(Vector3.UP,yaw)
+	var basis:=Basis(rotation.x*size.x,rotation.y*size.y,rotation.z*size.z)
 	batches[key]["transforms"].append(Transform3D(basis,at))
 
 static func room_detail(parent:Node3D,batches:Dictionary,center:Vector3,radius:int,kind:String,color:Color)->int:
