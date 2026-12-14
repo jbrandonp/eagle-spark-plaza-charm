@@ -17,7 +17,7 @@ try {
       compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, esModuleInterop: true },
       reportDiagnostics: true,
     })
-    if (result.diagnostics?.some(d => d.category === ts.DiagnosticCategory.Error)) throw new Error("Cannot transpile " + name)
+    if (result.diagnostics?.some(d => d.category === ts.DiagnosticCategory.Error)) throw new Error("Cannot transpile " + name+"\n"+ts.formatDiagnosticsWithColorAndContext(result.diagnostics,{getCanonicalFileName:f=>f,getCurrentDirectory:()=>process.cwd(),getNewLine:()=>"\n"}))
     writeFileSync(join(dir, name.replace(/\.ts$/, ".js")), result.outputText)
   }
   const tests = readdirSync(dir).filter(name => name.endsWith(".test.js")).map(name => join(dir, name))

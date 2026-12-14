@@ -1,0 +1,37 @@
+name: Muse isolated build and security audit
+on:
+  push:
+    branches: [main]
+    paths: ['src/game/**','src/components/abyss-game.tsx','muse/**','package-lock.json','scripts/*muse*','.github/workflows/muse-isolated-audit.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: node scripts/prepare-muse-deps.mjs
+      - name: Audit locked dependencies
+        run: |
+          mkdir -p qa-artifacts
+          npm audit --package-lock-only --json > qa-artifacts/root-npm-audit.json || true
+          npm audit --prefix .muse-build-deps --package-lock-only --json > qa-artifacts/muse-npm-audit.json || true
+          npm audit --prefix .muse-build-deps --package-lock-only --omit=dev --json > qa-artifacts/muse-runtime-audit.json || true
+          node -e 'for(const n of ["root-npm","muse-npm","muse-runtime"]){const a=require("./qa-artifacts/"+n+"-audit.json");if(!a.metadata?.vulnerabilities)throw Error("Audit unavailable "+n);console.log(n,JSON.stringify(a.metadata.vulnerabilities));for(const [k,v] of Object.entries(a.vulnerabilities??{}))console.log(k,v.severity)}'
+      - name: Build without legacy application dependencies
+        run: |
+          npm ci --prefix .muse-build-deps --ignore-scripts
+          ln -s .muse-build-deps/node_modules node_modules
+          npm run test:game
+          node scripts/build-muse.mjs
+          node scripts/audit-muse.mjs canvas
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: muse-dependency-audit
+          path: qa-artifacts/

@@ -12,7 +12,7 @@ export const CLASS_TRAITS: Record<ClassId, { name: string; description: string }
 export function basicReward(classId: ClassId, hit: boolean, rear: boolean) {
   return {
     stamina: hit ? classId === "vigile" ? 2 : classId === "ashen" ? 4 : classId === "nightwire" && rear ? 5 : 0 : 0,
-    mana: hit ? classId === "lector" ? 6 : classId === "vigile" ? 3 : 0,
+    mana: hit ? classId === "lector" ? 6 : classId === "vigile" ? 3 : 0 : 0,
   }
 }
 export function skillUnlockLevel(skill: SkillDef): number {

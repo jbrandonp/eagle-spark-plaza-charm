@@ -141,8 +141,13 @@ export function AbyssGame() {
     let saveClock = 0
     let savedFloor = world.floorIndex
     let savedLevel = world.player.level
+    let renderScale = 1, frameSamples = 0, frameTotal = 0
     const frame = (now: number) => {
-      const dt = Math.min(0.05, (now - last) / 1000)
+      if(document.hidden){last=now;acc=0;frameSamples=0;frameTotal=0;raf=requestAnimationFrame(frame);return}
+      const elapsed=Math.max(0,now-last)
+      if(elapsed>0&&elapsed<200){frameSamples++;frameTotal+=elapsed}
+      if(frameSamples>=90){const mean=frameTotal/frameSamples;if(mean>24)renderScale=Math.max(.6,renderScale-.1);else if(mean<19)renderScale=Math.min(1,renderScale+.05);frameSamples=0;frameTotal=0}
+      const dt = Math.min(0.05, elapsed / 1000)
       last = now
       acc += dt
       world.joyX = joy.current.x
@@ -158,7 +163,7 @@ export function AbyssGame() {
       }
       audioFrame(world)
       const rect = canvas.getBoundingClientRect()
-      const dpr = Math.min(window.matchMedia("(pointer: coarse)").matches?1.5:2, window.devicePixelRatio || 1, Math.sqrt(2500000/Math.max(1,rect.width*rect.height)))
+      const dpr = Math.min(window.matchMedia("(pointer: coarse)").matches?1.5:2, window.devicePixelRatio || 1, Math.sqrt(2500000/Math.max(1,rect.width*rect.height)))*renderScale
       const w = Math.max(1, Math.floor(rect.width * dpr))
       const h = Math.max(1, Math.floor(rect.height * dpr))
       if (canvas.width !== w || canvas.height !== h) {
